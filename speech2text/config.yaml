@@ -1,0 +1,71 @@
+device: cuda
+models_dir: data/models
+
+audio:
+  speech_sample_rate: 16000
+  original_gain: 0.1
+  ffmpeg_threads: 1
+
+output:
+  directory: out
+  filename_prefix_length: 48
+  run_id_length: 12
+  vad_file: vad.json
+  transcript_file: transcript.json
+  json_indent: 2
+
+separator:
+  model: htdemucs
+  checkpoint: htdemucs/955717e8-8726e21a.th
+  sample_rate: 44100
+  channels: 2
+  wav_subtype: FLOAT
+  window_seconds: 30
+  context_seconds: 3
+  silence_std: 1.0e-8
+  inference:
+    shifts: 0
+    split: true
+  files:
+    drums: drums.wav
+    bass: bass.wav
+    other: other.wav
+    vocals: vocals.wav
+    background: background.wav
+
+vad:
+  model: FireRedTeam/FireRedVAD
+  revision: 7990aaccc6b7aec1e527743bd30201f2c4a03b8c
+  model_dir: FireRedVAD/VAD
+  frame_length_ms: 25
+  frame_shift_ms: 10
+  detector:
+    use_gpu: false
+    smooth_window_size: 5
+    speech_threshold: 0.4
+    min_speech_frame: 20
+    min_silence_frame: 20
+    merge_silence_frame: 0
+    extend_speech_frame: 0
+    chunk_max_frame: 30000
+  padding_ms: 200
+  target_chunk_seconds: 30
+  max_chunk_seconds: 40
+  min_forced_cut_seconds: 20
+
+parakeet:
+  model: nvidia/parakeet-tdt-0.6b-v3
+  revision: 541d1f99c6b0c3cd0b11a95167540bb8edefd82b
+  checkpoint: parakeet-tdt-0.6b-v3/parakeet-tdt-0.6b-v3.nemo
+  decoding:
+    strategy: greedy_batch
+    preserve_alignments: false
+    compute_timestamps: false
+    greedy:
+      max_symbols_per_step: 10
+      use_cuda_graph_decoder: false
+  inference:
+    batch_size: 1
+    num_workers: 0
+    verbose: false
+    use_lhotse: false

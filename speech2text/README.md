@@ -1,102 +1,59 @@
-# Speech2text: Parakeet v3 и центральный канал
+# Подготовка звука для перевода и озвучивания
 
-Сохранён лучший проверенный вариант распознавания на первом сезоне Friends:
-**Parakeet TDT 0.6B v3**, оригинальная английская дорожка, канал **FC** из 5.1,
-исключение заставок и 585 зафиксированных аудиоблоков до 60 секунд.
+Модуль извлекает первую аудиодорожку, сохраняет полноразмерные стемы HTDemucs
+и выдаёт интервалы речи FireRedVAD и текст Parakeet TDT 0.6B v3.
 
-На всех 24 сериях, 56 649 словах SDH: **WER 14,625%, CER 10,982%**.
-Пропуски слов: 1 547, замены: 2 352, вставки: 4 386. Сбоев нет.
-Это сравнение с SDH, содержащими неточности; дословность эталона на слух не подтверждена.
+## Установка
 
-На выходе — полный текст и исходные таймкоды аудиоблоков. Модель получает только звук.
-Тексты субтитров используются отдельно для оценки.
-
-## Окружение и веса
-
-Python 3.12, системные FFmpeg и ffprobe, NVIDIA GPU. В WSL используется пользовательский systemd.
-Проверенные версии Python-зависимостей закреплены в [requirements.txt](requirements.txt).
+Нужны Python 3.12 и FFmpeg. Из корня репозитория:
 
 ```bash
-rtk proxy uv venv .envs/nemo --python 3.12
-rtk proxy uv pip install --python .envs/nemo/bin/python -r speech2text/requirements.txt
-```
+python3.12 -m venv .venv-asr
+.venv-asr/bin/python -m pip install Cython packaging
+.venv-asr/bin/python -m pip install -r speech2text/requirements.txt
 
-Веса: `nvidia/parakeet-tdt-0.6b-v3`, ревизия
-`541d1f99c6b0c3cd0b11a95167540bb8edefd82b`.
-Каталог: `data/models/parakeet-tdt-0.6b-v3/`.
-Веса не входят в Git; существующее локальное окружение и модель можно использовать повторно.
-
-```bash
-rtk proxy .envs/nemo/bin/hf download nvidia/parakeet-tdt-0.6b-v3 \
+mkdir -p data/models/htdemucs
+curl -fL https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/955717e8-8726e21a.th \
+  -o data/models/htdemucs/955717e8-8726e21a.th
+.venv-asr/bin/hf download FireRedTeam/FireRedVAD \
+  --revision 7990aaccc6b7aec1e527743bd30201f2c4a03b8c \
+  --include 'VAD/*' --local-dir data/models/FireRedVAD
+.venv-asr/bin/hf download nvidia/parakeet-tdt-0.6b-v3 \
   --revision 541d1f99c6b0c3cd0b11a95167540bb8edefd82b \
-  --include '*.json' '*.safetensors' \
-  --local-dir data/models/parakeet-tdt-0.6b-v3
+  --include 'parakeet-tdt-0.6b-v3.nemo' --local-dir data/models/parakeet-tdt-0.6b-v3
 ```
 
-Перед оценкой проверяется SHA256 весов:
-`3a2026366188c8c68598edbbff92f8d11590a08e0ae2e6775544e7b07d6a5e11`.
-
-## Подготовка Friends S01
-
-Нужны все 24 MKV из использованного BDRip. Укажите свой каталог с сериями:
+## Запуск
 
 ```bash
-rtk proxy systemd-run --user --scope --quiet --unit=voice-friends-prepare \
-  -p MemoryMax=8G -p MemorySwapMax=0 -p CPUQuota=200% \
-  env OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 \
-  nice -n 10 .envs/nemo/bin/python -m speech2text prepare \
-  '/mnt/c/Users/Galex/Downloads/Friends S01 (1994-1995) BDRip-AVC' \
-  data/friends_s01_fc_20261110 --center-channel
+.venv-asr/bin/python -m speech2text input.mp4
 ```
 
-Код выбирает английскую дорожку. У S01E17 неверную языковую метку компенсирует явное
-название оригинальной дорожки. Для FC необходима раскладка 5.1 или 5.1(side);
-используется `pan=mono|c0=FC`, без усиления и шумоподавления.
+FireRedVAD определяет интервалы на оригинальной дорожке. Parakeet получает
+выделенный голос с добавлением 10% оригинального микса и распознаёт речь
+блоками до 40 секунд. FireRedVAD работает на CPU. HTDemucs и Parakeet по
+умолчанию используют CUDA. Для запуска целиком на CPU добавьте `--device cpu`.
 
-Серии обрабатываются последовательно: mono float32 WAV 16 kHz, копия SDH,
-очищенный текст и manifest с контрольными суммами. Видео не изменяются.
-Существующая подготовка используется повторно только при совпадении проверок.
+Настройки моделей, обработки аудио, разбиения речи и выходных файлов собраны
+в [`config.yaml`](config.yaml). Путь `models_dir` отсчитывается от корня проекта.
+`--device` и `-o` переопределяют значения `device` и `output.directory` из YAML.
 
-## Воспроизведение лучшего результата
+## Выходная папка
 
-```bash
-rtk proxy systemd-run --user --scope --quiet --unit=voice-friends-evaluate \
-  -p MemoryMax=8G -p MemorySwapMax=0 -p CPUQuota=200% \
-  env OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 \
-  nice -n 10 .envs/nemo/bin/python -m speech2text evaluate \
-  data/friends_s01_fc_20261110 out/friends_best \
-  --exclusions speech2text/friends_s01_exclusions.json \
-  --boundaries speech2text/friends_s01_boundaries.json
-```
+Модуль печатает путь к результату. Каждый запуск создаёт каталог вида
+`out/input-a3f17c2de001` с новым случайным суффиксом. Опция `-o` задаёт
+родительский каталог вместо `out`.
 
-Выходной каталог должен быть новым. В каждом каталоге серии сохраняются
-`transcript.txt`, `transcript.json`, `reference.txt` и `alignment.txt`;
-общие метрики находятся в `report.json`, параметры — в `protocol.json`.
+| Файл | Содержимое |
+| --- | --- |
+| `vocals.wav` | Выделенный голос |
+| `background.wav` | Сумма стемов `drums`, `bass` и `other` |
+| `drums.wav`, `bass.wav`, `other.wav` | Отдельные выходы HTDemucs |
+| `vad.json` | `speech` — интервалы речи, `chunks` — границы блоков Cut & Merge, `forced_cuts` — вынужденные разрезы в длинных речевых участках |
+| `transcript.json` | `text` — полный текст, `chunks` — те же блоки с распознанным текстом |
 
-Конфигурации содержат только интервалы и идентификаторы входных файлов, без текста реплик.
-Проверки привязаны к аудио и субтитрам, а не к абсолютному пути проекта:
-перенос каталога разрешён, подмена материала вызывает ошибку.
-Для другого издания нужны свои интервалы — совпадение имени серии недостаточно.
-
-Границы были выбраны по минимуму энергии 200-миллисекундного окна между 50-й и 60-й
-секундами исходных блоков сведения в моно. Затем те же 585 границ использованы для FC.
-Именно этот вариант дал указанные метрики. При запуске без `--boundaries` паузы ищутся
-заново в поданном звуке, поэтому результат может отличаться.
-
-Исключения заставок приблизительные, финальные сцены с диалогами сохранены.
-Все 56 649 слов эталона и каждый сохранённый аудиосэмпл включены ровно один раз.
-
-## Ресурсы и проверки
-
-RAM ограничена 8 ГБ, CPU — двумя ядрами, swap отключён; FFmpeg работает в один поток.
-Аллокатор GPU ограничен 50%, перед загрузкой требуется не менее 4 ГиБ свободной VRAM.
-Проверяется запас памяти и диска: Windows C от 20 ГиБ, выходной диск от 8 ГиБ,
-доступная RAM от 4 ГиБ. Для WSL это обязательные условия запуска.
-
-```bash
-rtk proxy .envs/nemo/bin/python -m unittest discover -s speech2text -p 'test_*.py' -v
-```
-
-Проверяются выбор FC, полный охват звука, корректность границ и таймкодов,
-защита от другого набора данных, очистка SDH и сохранение результатов без перезаписи.
-Вычисления модели: FP32, штатное greedy-декодирование, batch 1.
+WAV-файлы имеют одинаковую длину и формат stereo float32, 44,1 кГц.
+JSON записаны в UTF-8. Оба файла содержат `input`, `duration`, имя модели,
+`model_revision` и пути к WAV в поле `stems`. Все границы указаны в секундах
+от начала дорожки. При отсутствии речи стемы всё равно сохраняются,
+а списки интервалов и текст остаются пустыми.

@@ -1,7 +1,9 @@
+audio-separator[cpu]==0.47.0
+fireredvad==0.0.2
+kaldi-native-fbank==1.23.1
+nemo-toolkit[asr] @ git+https://github.com/NVIDIA/NeMo.git@cf724ac337d1ebc7d0dda1e23fb80916f52927a5
+numpy==2.5.4
+PyYAML==6.0.3
+soundfile==0.14.0
 torch==2.14.1
 transformers==5.21.0
-numpy==2.5.4
-soundfile==0.14.0
-jiwer==4.0.0
-huggingface-hub==1.33.0
-safetensors==0.8.0
