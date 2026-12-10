@@ -20,6 +20,7 @@ import torch
 from insightface import model_zoo
 
 import av_stage
+from experiments.video_asd.run_full import select_streams
 from experiments.video_asd.yolo_face import YoloFace
 from pipeline import face_ids, line_faces, relabel
 
@@ -30,34 +31,6 @@ MODELS = HERE / "models"
 
 def ffmpeg(*args):
     subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *map(str, args)], check=True)
-
-
-def streams(video):
-    info = subprocess.check_output(
-        ["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(video)]
-    )
-    return json.loads(info)["streams"]
-
-
-def select_streams(video, requested):
-    info = streams(video)
-    picture = next((item["index"] for item in info if item["codec_type"] == "video"
-                    and not item["disposition"].get("attached_pic")), None)
-    audio = [item for item in info if item["codec_type"] == "audio"]
-    if picture is None or not audio:
-        raise ValueError("Нужно видео со звуковой дорожкой.")
-    if requested is not None:
-        if not any(item["index"] == requested for item in audio):
-            raise ValueError(f"Поток 0:{requested} не является звуковой дорожкой.")
-        return picture, requested
-    english = [item for item in audio if item.get("tags", {}).get("language") in ("eng", "en")]
-    if len(english) == 1:
-        return picture, english[0]["index"]
-    if len(audio) == 1:
-        return picture, audio[0]["index"]
-    choices = ", ".join(f"0:{item['index']} ({item.get('tags', {}).get('language', 'und')})"
-                        for item in audio)
-    raise ValueError(f"Выбери английскую дорожку через --audio-stream. Доступно {choices}.")
 
 
 def make_clip(args, out):
@@ -147,13 +120,16 @@ def run(args, work):
     providers = ["CPUExecutionProvider"]
     if args.device == "cuda":
         ort.preload_dlls()
-        if "CUDAExecutionProvider" in ort.get_available_providers():
-            providers.insert(0, "CUDAExecutionProvider")
+        if "CUDAExecutionProvider" not in ort.get_available_providers():
+            raise RuntimeError("ONNX Runtime не видит CUDA. Повтори setup.sh cuda.")
+        providers.insert(0, "CUDAExecutionProvider")
     torch.set_num_threads(4)
     cv2.setNumThreads(2)
     asd = load_asd(args.device)
     rec = model_zoo.get_model(str(MODELS / "w600k_r50.onnx"), providers=providers)
     rec.prepare(ctx_id=0 if args.device == "cuda" else -1)
+    if rec.session.get_providers()[0] != providers[0]:
+        raise RuntimeError("ArcFace не запустился на выбранном устройстве.")
     print(f"LR-ASD: {args.device}; ArcFace: {rec.session.get_providers()}", flush=True)
 
     clip, audio_stream = make_clip(args, work)
@@ -174,6 +150,8 @@ def run(args, work):
                         input_size=(640, 640), det_thresh=0.5)
         else:
             det = YoloFace(MODELS / "yolov8n-face.onnx", providers)
+        if det.session.get_providers()[0] != providers[0]:
+            raise RuntimeError(f"{name}: детектор не запустился на выбранном устройстве.")
 
         geometry = []
         av_stage.film(clip, output, det, rec, asd, preview_tracks=geometry)

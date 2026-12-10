@@ -11,6 +11,34 @@ import subprocess
 HERE = Path(__file__).resolve().parent
 
 
+def streams(video):
+    info = subprocess.check_output(
+        ["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(video)]
+    )
+    return json.loads(info)["streams"]
+
+
+def select_streams(video, requested):
+    info = streams(video)
+    picture = next((item["index"] for item in info if item["codec_type"] == "video"
+                    and not item.get("disposition", {}).get("attached_pic")), None)
+    audio = [item for item in info if item["codec_type"] == "audio"]
+    if picture is None or not audio:
+        raise ValueError("Нужно видео со звуковой дорожкой.")
+    if requested is not None:
+        if not any(item["index"] == requested for item in audio):
+            raise ValueError(f"Поток 0:{requested} не является звуковой дорожкой.")
+        return picture, requested
+    english = [item for item in audio if item.get("tags", {}).get("language") in ("eng", "en")]
+    if len(english) == 1:
+        return picture, english[0]["index"]
+    if len(audio) == 1:
+        return picture, audio[0]["index"]
+    choices = ", ".join(f"0:{item['index']} ({item.get('tags', {}).get('language', 'und')})"
+                        for item in audio)
+    raise ValueError(f"Выбери английскую дорожку через --audio-stream. Доступно {choices}.")
+
+
 def write_json(path, value):
     partial = path.with_suffix(".json.partial")
     partial.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

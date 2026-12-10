@@ -21,6 +21,10 @@ uv pip install --python "$python" --index "https://download.pytorch.org/whl/$tor
 uv pip install --python "$python" \
   "$ort==$ort_version" 'insightface==2.1' 'opencv-python==5.0.0.93' \
   'scenedetect==0.6.7.1' 'python-speech-features==0.6' 'scipy' 'tqdm'
+if [[ "$mode" == cuda ]]; then
+  # InsightFace also installs the CPU wheel, which can overwrite the shared module.
+  uv pip install --python "$python" --reinstall-package "$ort" --no-deps "$ort==$ort_version"
+fi
 MEDIA_ASD_DEVICE="$mode" "$python" - <<'PY'
 import os
 import cv2
@@ -31,6 +35,8 @@ import insightface
 if os.environ["MEDIA_ASD_DEVICE"] == "cuda":
     if not torch.cuda.is_available():
         raise SystemExit("PyTorch does not see CUDA. Check nvidia-smi and the NVIDIA driver.")
+    if "CUDAExecutionProvider" not in ort.get_available_providers():
+        raise SystemExit("ONNX Runtime does not provide CUDA.")
     print("GPU:", torch.cuda.get_device_name())
 print("OpenCV:", cv2.__version__, "PyTorch:", torch.__version__,
       "ONNX providers:", ort.get_available_providers())
