@@ -6,6 +6,8 @@
 
 Распакуй архив и открой терминал в папке `MediaDub-video-ASD`. Для GPU нужен драйвер NVIDIA, с которым работает PyTorch CUDA 12.8. Скрипт создаёт собственное окружение Python и проверяет CUDA. При первом запуске он скачивает PyTorch, зависимости и веса. Установка может занять несколько минут и несколько гигабайт на диске.
 
+Если скачал ветку из GitHub, команды `bash experiments/video_asd/...` выполняй из корня клона. В командах с префиксом `MediaDub-video-ASD/` убери этот префикс.
+
 ```bash
 sudo apt install ffmpeg git curl libgl1 libglib2.0-0
 nvidia-smi

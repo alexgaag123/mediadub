@@ -69,6 +69,9 @@ def video_parts(scrfd_markup, out):
     folder = scrfd_markup.resolve().parent.parent
     summary = folder / "episode_summary.json"
     if not summary.is_file():
+        folder /= "video"
+        summary = folder / "episode_summary.json"
+    if not summary.is_file():
         return []
     parts = sorted(read(summary)["parts"], key=lambda part: part["start"])
     clips = []
