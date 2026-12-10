@@ -1,0 +1,62 @@
+{
+  "episode": "Friends.S01E01",
+  "audio_stream": 2,
+  "duration_seconds": 1369.44,
+  "total_lines": 283,
+  "video_parts": 12,
+  "video_diarization": {
+    "scrfd": {
+      "total": 283,
+      "with_active_face": 191,
+      "changed": 19
+    },
+    "yolo": {
+      "total": 283,
+      "with_active_face": 191,
+      "changed": 19
+    }
+  },
+  "ediar": {
+    "labeled_lines": 258,
+    "mode": "offline",
+    "device": "cuda",
+    "upstream_commit": "0b473dea39102c17c4e5527ebef0b78e20a1bac5",
+    "speaker_count": 16,
+    "interval_count": 405,
+    "inference_seconds": 11.836,
+    "peak_cuda_allocated_mib": 1415.3
+  },
+  "reference": "MELD",
+  "methods": {
+    "audio": {
+      "correct": 18,
+      "evaluated": 26,
+      "accuracy_pct": 69.23
+    },
+    "scrfd": {
+      "correct": 18,
+      "evaluated": 26,
+      "accuracy_pct": 69.23,
+      "vs_audio": {
+        "delta_pp": 0.0,
+        "fixed": 0,
+        "new_errors": 0
+      }
+    },
+    "ediar": {
+      "correct": 15,
+      "evaluated": 26,
+      "accuracy_pct": 57.69,
+      "vs_audio": {
+        "delta_pp": -11.54,
+        "fixed": 1,
+        "new_errors": 4
+      },
+      "vs_scrfd": {
+        "delta_pp": -11.54,
+        "fixed": 1,
+        "new_errors": 4
+      }
+    }
+  }
+}

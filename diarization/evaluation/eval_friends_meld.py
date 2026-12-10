@@ -16,9 +16,6 @@ import re
 from statistics import median
 import subprocess
 
-import srt
-
-
 MELD_COMMIT = "e8cedf27b5d2877e198332c957127e16eb214afe"
 SPLITS = ("train", "dev", "test")
 
@@ -52,6 +49,8 @@ def read_meld(directory, last_episode):
 
 
 def read_captions(video):
+    import srt
+
     raw = subprocess.check_output(
         ["ffmpeg", "-nostdin", "-v", "error", "-i", str(video), "-map", "0:4",
          "-c:s", "copy", "-f", "srt", "pipe:1"],

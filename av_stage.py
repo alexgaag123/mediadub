@@ -25,7 +25,8 @@ ASD_WEIGHTS = ROOT / "third_party/LR-ASD/weight/pretrain_AVA.model"
 
 
 def frames(video, w, h):
-    p = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-i", str(video), "-vf", f"fps={FPS},scale={w}:{h}",
+    p = subprocess.Popen(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(video), "-map", "0:v:0",
+                          "-vf", f"fps={FPS},scale={w}:{h}", "-threads:v", "1",
                           "-f", "rawvideo", "-pix_fmt", "bgr24", "-"], stdout=subprocess.PIPE)
     n = w * h * 3
     while True:
@@ -33,7 +34,8 @@ def frames(video, w, h):
         if len(buf) < n:
             break
         yield np.frombuffer(buf, np.uint8).reshape(h, w, 3)
-    p.wait()
+    if p.wait():
+        raise RuntimeError(f"FFmpeg failed to decode {video}")
 
 
 def size(video):
@@ -108,13 +110,14 @@ def asd_scores(model, mfcc, crops):
     """LR-ASD scoring averaged over window lengths, as in the demo."""
     length = min((mfcc.shape[0] - mfcc.shape[0] % 4) / 100, len(crops) / FPS)
     a, v = mfcc[:int(round(length * 100))], np.array(crops[:int(round(length * FPS))])
+    device = next(model.parameters()).device
     runs = []
     for dur in (1, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6):
         sc = []
         with torch.no_grad():
             for i in range(int(math.ceil(length / dur))):
-                ia = torch.FloatTensor(a[i * dur * 100:(i + 1) * dur * 100]).unsqueeze(0).cuda()
-                iv = torch.FloatTensor(v[i * dur * FPS:(i + 1) * dur * FPS]).unsqueeze(0).cuda()
+                ia = torch.FloatTensor(a[i * dur * 100:(i + 1) * dur * 100]).unsqueeze(0).to(device)
+                iv = torch.FloatTensor(v[i * dur * FPS:(i + 1) * dur * FPS]).unsqueeze(0).to(device)
                 if ia.shape[1] == 0 or iv.shape[1] == 0:
                     continue
                 out = model.model.forward_audio_visual_backend(model.model.forward_audio_frontend(ia),
@@ -126,22 +129,28 @@ def asd_scores(model, mfcc, crops):
     return np.pad(res, (0, len(crops) - len(res)), constant_values=res[-1] if len(res) else -5.0)
 
 
-def film(video, d, det, rec, asd):
+def detect_tracks(video, det, rec=None, *, progress=False):
     w, h = size(video)
     cuts = shots(video)
     dets = []
-    for f, img in enumerate(frames(video, w, h)):
+    for f, img in enumerate(tqdm(frames(video, w, h), desc="Face detection", unit="frame",
+                                 mininterval=1, disable=not progress)):
         boxes, kpss = det.detect(img, max_num=0)
         faces = []
         for b, k in zip(boxes, kpss if kpss is not None else [None] * len(boxes)):
             e = None
-            if f % EMB_EVERY == 0 and k is not None and b[4] >= 0.6:
+            if rec is not None and f % EMB_EVERY == 0 and k is not None and b[4] >= 0.6:
                 from insightface.utils import face_align
                 al = face_align.norm_crop(img, k)
                 e = rec.get_feat(al).ravel(); e = e / np.linalg.norm(e)
             faces.append((b[:4].tolist(), e))
         dets.append(faces)
-    tracks = track(dets, cuts)
+    return track(dets, cuts)
+
+
+def film(video, d, det, rec, asd, *, preview_tracks=None):
+    w, h = size(video)
+    tracks = detect_tracks(video, det, rec, progress=preview_tracks is not None)
     crops = [[] for _ in tracks]
     by_frame = {}
     for i, t in enumerate(tracks):
@@ -151,7 +160,7 @@ def film(video, d, det, rec, asd):
         for i, j in by_frame.get(f, []):
             t = tracks[i]
             crops[i].append(crop(img, t["s"][j], t["x"][j], t["y"][j]))
-    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(d / "mix.wav"), "-ac", "1", "-ar", "16000",
+    raw = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(d / "mix.wav"), "-ac", "1", "-ar", "16000",
                           "-f", "s16le", "-"], check=True, capture_output=True).stdout
     audio = np.frombuffer(raw, np.int16)
     res, embs = [], []
@@ -159,9 +168,13 @@ def film(video, d, det, rec, asd):
         if not c:
             continue
         a0, a1 = int(t["f0"] / FPS * 16000), int((t["f0"] + len(c)) / FPS * 16000)
+        if a0 >= len(audio):
+            continue
         mfcc = python_speech_features.mfcc(audio[a0:a1], 16000, numcep=13, winlen=0.025, winstep=0.010)
         sc = asd_scores(asd, mfcc, c)
         res.append({"f0": t["f0"], "scores": [round(float(x), 2) for x in sc], "n_emb": t["n_emb"]})
+        if preview_tracks is not None:
+            preview_tracks.append({"f0": t["f0"], "scores": sc, "s": t["s"], "x": t["x"], "y": t["y"]})
         embs.append(t["emb"] if t["emb"] is not None else np.zeros(512, np.float32))
     (d / "av_tracks.json").write_text(json.dumps(res))
     np.save(d / "av_emb.npy", np.stack(embs) if embs else np.zeros((0, 512), np.float32))
