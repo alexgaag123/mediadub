@@ -4,7 +4,8 @@
 пол и возраст говорящего. Это вход для следующих этапов: перевода и TTS с клонированием голоса. Сам дубляж здесь не делается.
 
 [Чекпоинт по диаризации](diarization/README.md) — прогон Friends, оценка на MELD и протокол DER/SER.
-[Эксперименты](experiments/README.md) — Parakeet v2/v3, Nemotron 3.5 Transcribe и Community‑1.
+[Запуск для команды](diarization/TEAM_RUN.md) — Parakeet v3, аудиодиаризация и SCRFD в одной команде.
+[Эксперименты](experiments/README.md) — Parakeet v2/v3, Nemotron 3.5 Transcribe, Community‑1, компьютерное зрение и eDIAR.
 
 ## Выход
 

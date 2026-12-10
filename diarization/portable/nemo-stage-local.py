@@ -1,4 +1,5 @@
 """Local 4 GB profile: CPU restore, sequential models, BF16 ASR on CUDA."""
+import argparse
 import gc
 import json
 import os
@@ -6,6 +7,9 @@ import sys
 from pathlib import Path
 
 import torch
+
+if not (Path(__file__).parent / "nemo_stage.py").is_file():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import nemo_stage as stage
 
 
@@ -21,7 +25,11 @@ def save_json(path, value):
 
 
 def main():
-    directories = [Path(path) for path in sys.argv[1:]]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directories", type=Path, nargs="+")
+    parser.add_argument("--parakeet-v3", action="store_true")
+    args = parser.parse_args()
+    directories = args.directories
     from nemo.collections.asr.models import SortformerEncLabelModel, ASRModel
 
     pending_diarization = [d for d in directories if not (d / "nemotron_w60.json").exists()]
@@ -45,6 +53,13 @@ def main():
     pending_asr = [d for d in directories if not (d / "words.json").exists()]
     if pending_asr:
         model_v3 = os.environ.get("MEDIADUB_PARAKEET_V3")
+        if args.parakeet_v3 and not model_v3:
+            from huggingface_hub import hf_hub_download
+
+            model_v3 = hf_hub_download(
+                "nvidia/parakeet-tdt-0.6b-v3", "parakeet-tdt-0.6b-v3.nemo",
+                revision="541d1f99c6b0c3cd0b11a95167540bb8edefd82b",
+            )
         if model_v3:
             asr = ASRModel.restore_from(model_v3, map_location="cpu")
             model_id = "nvidia/parakeet-tdt-0.6b-v3"
@@ -60,6 +75,8 @@ def main():
         asr.change_attention_model("rel_pos_local_attn", [256, 256])
         asr.change_subsampling_conv_chunking_factor(1)
         for directory in pending_asr:
+            profile = directory / "local_profile.json"
+            save_json(profile, {"asr_model": model_id})
             try:
                 words = stage.transcribe(asr, directory)
             except RuntimeError as exc:
@@ -69,7 +86,7 @@ def main():
                 asr.cpu().float()
                 release()
                 words = stage.transcribe(asr, directory)
-            save_json(directory / "local_profile.json", {
+            save_json(profile, {
                 "asr_model": model_id,
                 "asr_device": str(next(asr.parameters()).device),
                 "asr_encoder_dtype": str(next(asr.encoder.parameters()).dtype),

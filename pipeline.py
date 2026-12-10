@@ -54,7 +54,7 @@ def ffmpeg(src, dst, *args):
 
 
 def separate(src: Path, d: Path):
-    if (d / "vocals.wav").exists():
+    if all((d / name).is_file() for name in ("vocals.wav", "background.wav")):
         return
     from audio_separator.separator import Separator
     mix = d / "mix.wav"
@@ -69,8 +69,10 @@ def separate(src: Path, d: Path):
 def make_asr_input(d: Path):
     out = d / "asr_input.wav"
     if not out.exists():
+        partial = out.with_suffix(".partial.wav")
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(d / "vocals.wav"), "-i", str(d / "background.wav"),
-                        "-filter_complex", ASR_INPUT_FILTER, "-ac", "1", "-ar", "16000", str(out)], check=True)
+                        "-filter_complex", ASR_INPUT_FILTER, "-ac", "1", "-ar", "16000", str(partial)], check=True)
+        partial.replace(out)
 
 
 def load_16k(path: Path):
@@ -460,16 +462,31 @@ def main():
     ap.add_argument("input", type=Path)
     ap.add_argument("-o", "--out", type=Path, default=Path("out"))
     ap.add_argument("--speakers", type=int, help="exact number of speakers, if known")
+    ap.add_argument("--parakeet-v3", action="store_true", help="use Parakeet v3 in the NeMo stage")
     ap.add_argument("--video", type=Path, help="video of the same work (same timeline) for per-line visual relabel; "
                     "default: the input itself if it has a video stream")
     a = ap.parse_args()
     d = a.out / a.input.stem
     d.mkdir(parents=True, exist_ok=True)
 
+    profile = d / "local_profile.json"
+    if a.parakeet_v3 and any((d / name).exists() for name in ("words.json", "words_full.json")):
+        if not profile.is_file() or json.loads(profile.read_text())["asr_model"] != "nvidia/parakeet-tdt-0.6b-v3":
+            ap.error("Для Parakeet v3 выбери новую папку --out.")
     separate(a.input, d)
     make_asr_input(d)
     if not ((d / "words.json").exists() and (d / "nemotron_w60.json").exists()):
-        subprocess.run([str(NEMO_PY), str(ROOT / "nemo_stage.py"), str(d)], check=True)
+        if a.parakeet_v3:
+            import gc
+            import torch
+
+            gc.collect()
+            torch.cuda.empty_cache()
+            stage = ROOT / "diarization/portable/nemo-stage-local.py"
+            command = [str(NEMO_PY), str(stage), "--parakeet-v3", str(d)]
+        else:
+            command = [str(NEMO_PY), str(ROOT / "nemo_stage.py"), str(d)]
+        subprocess.run(command, check=True)
     words = assign_speakers(json.loads((d / "words.json").read_text()), link(d, a.speakers))
     lines = refine_lines(d, group_lines(words))
     video = a.video or (a.input if has_video(a.input) else None)
