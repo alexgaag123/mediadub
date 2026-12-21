@@ -62,3 +62,15 @@ WORKER_TYPE="audio-merge" uv run --group audio-merge --env-file .env  celery -A 
 ```bash
 uv run --env-file .env python ./examples/voice_merge.py
 ```
+
+
+### Запуск FastAPI сервиса для локального дебага:
+
+```bash
+uv run uvicorn media_dub.service.main:app --port 8898 --host 0.0.0.0
+```
+
+
+
+
+
