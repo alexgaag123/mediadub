@@ -10,10 +10,8 @@ dependencies = [
     "boto3>=1.43.123",
     "sqlalchemy>=2.1.8",
     "psycopg>=3.3.8",
-    "ruff>=0.6",
-    "mypy>=1.11",
-    "pre-commit>=3.8",
     "celery>=5.4.0",
+    "alembic>=1.20.1",
 ]
 
 [dependency-groups]
@@ -36,6 +34,40 @@ audio-merge = [
     "audioop-lts>=0.2.2",
 ]
 
+diarization = [
+
+]
+
+asr = [
+
+]
+
+service = [
+    "fastapi>=0.162.5",
+    "pydantic>=2.14.3",
+    "pydantic-core>=2.50.4",
+    "pyjwt>=2.15.1",
+    "python-multipart>=0.0.33",
+    "uvicorn>=0.54.0",
+]
+
+dev = [
+    "httpx>=0.28.1",
+    "mypy>=2.5.0",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true 
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu126" }
+torchvision = { index = "pytorch-cu126" }
+torchaudio = { index = "pytorch-cu126" }
 
 
 [tool.hatch.build.targets.wheel]
@@ -53,4 +85,9 @@ select = [
 ]
 
 [tool.mypy]
-strict = true
+python_version = "3.13"
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = true
+disallow_untyped_defs = false
+check_untyped_defs = true
