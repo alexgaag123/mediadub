@@ -1,6 +1,6 @@
 CREATE TYPE work_status AS ENUM ('Pending', 'In progress', 'Finished', 'Failed');
-CREATE TYPE segment_stage as ENUM ('Translation', 'Voice over');
-CREATE TYPE job_stage as ENUM ('Processing segments', 'Merge');
+CREATE TYPE segment_stage as ENUM ('Translation', 'Voice over', 'ASR');
+CREATE TYPE job_stage as ENUM ('Diarization', 'Processing segments', 'Merge');
 
 
 CREATE TABLE jobs (
@@ -8,7 +8,7 @@ CREATE TABLE jobs (
 
     status work_status NOT NULL DEFAULT 'Pending',
 
-    submited_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    submited_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     finished_at TIMESTAMP WITH TIME ZONE DEFAULT NULL
 
 );

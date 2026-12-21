@@ -1,5 +1,6 @@
 import enum
 import os
+import threading
 import urllib.parse
 from contextlib import contextmanager
 from datetime import UTC, datetime, timezone
@@ -15,6 +16,7 @@ from sqlalchemy import (
     create_engine,
     delete,
     func,
+    select,
     update,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
@@ -43,10 +45,12 @@ class WorkStatus(enum.StrEnum):
 class SegmentStageType(enum.StrEnum):
     TRANSLATION = "Translation"
     VOICE_OVER = "Voice over"
+    ASR = "ASR"
 
 class JobStageType(enum.StrEnum):
     MERGE = "Merge"
     PROCESSING_SEGMENTS = "Processing segments"
+    DIARIZATION = "Diarization"
 
 
 class Job(Base):
@@ -66,13 +70,13 @@ class Job(Base):
     )
 
     submited_at: Mapped[datetime] = mapped_column(
-        DateTime,
-        default=datetime.now(UTC),
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
         nullable=False
     )
 
     finished_at: Mapped[datetime | None] = mapped_column(
-        DateTime,
+        DateTime(timezone=True),
         default=None,
         nullable=True
     )
@@ -96,7 +100,7 @@ class JobStage(Base):
     stage: Mapped[JobStageType] = mapped_column(
         Enum(
             JobStageType,
-            name="stage",
+            name="job_stage",
             create_type=False,
             values_callable=lambda x: [e.value for e in x],
         ),
@@ -185,7 +189,7 @@ class SegmentStage(Base):
     stage: Mapped[SegmentStageType] = mapped_column(
         Enum(
             SegmentStageType,
-            name="stage",
+            name="segment_stage",
             create_type=False,
             values_callable=lambda x: [e.value for e in x],
         ),
@@ -236,14 +240,16 @@ def init_db():
         engine = create_engine(DATABASE_URL, pool_size=5, max_overflow=10, pool_pre_ping=True)
         SessionLocal = sessionmaker(bind=engine)
 
-
+_db_init_lock = threading.Lock()
 @contextmanager
 def get_db_session():
     """
     Context manager for db transactions
     """
     if SessionLocal is None:
-        raise RuntimeError("db not initialised, call init_db first.")
+        with _db_init_lock:
+            if SessionLocal is None:
+                init_db()
 
     session = SessionLocal()
     try:
@@ -393,3 +399,37 @@ def set_segment_stage_finished_time(session, stage_type: SegmentStageType,
     )
     session.execute(stmt)
     session.flush()
+
+
+def mark_job_failed_by_job_id(session, job_id: int):
+    session.execute(
+        update(Job)
+        .where(Job.id == job_id)
+        .values(status=WorkStatus.FAILED, finished_at=func.now())
+    )
+
+    session.execute(
+        update(JobStage)
+        .where(
+            JobStage.job_id == job_id,
+            JobStage.status != WorkStatus.FINISHED,
+        )
+        .values(status=WorkStatus.FAILED, finished_at=func.now())
+    )
+
+    segment_ids_subq = select(Segment.id).where(Segment.job_id == job_id)
+    session.execute(
+        update(SegmentStage)
+        .where(
+            SegmentStage.segment_id.in_(segment_ids_subq),
+            SegmentStage.status != WorkStatus.FINISHED,
+        )
+        .values(status=WorkStatus.FAILED, finished_at=func.now())
+    )
+    session.flush()
+
+
+def mark_job_failed_by_segment_id(session, segment_id: int):
+    segment = get_segment_by_id(session, segment_id)
+
+    mark_job_failed_by_job_id(session, segment.job_id)
