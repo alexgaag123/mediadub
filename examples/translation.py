@@ -1,10 +1,11 @@
 import os
 import time
 
+from celery import signature
+
 import media_dub.common.database as db
 from media_dub.common.s3_sevice import generate_temporary_url, save_text_to_s3
 from media_dub.pipeline.celery_app import app
-from celery import signature
 
 if __name__ == "__main__":
     db.init_db()
@@ -29,7 +30,7 @@ if __name__ == "__main__":
                          queue="translation_queue",
                          kwargs={"segment_id": seg_id},
                          app=app)
-    
+
     workflow.apply_async()
 
     print("submitted job")

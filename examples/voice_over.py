@@ -1,6 +1,8 @@
 import os
 import time
 
+from celery import signature
+
 import media_dub.common.database as db
 from media_dub.common.s3_sevice import (
     generate_temporary_url,
@@ -8,7 +10,6 @@ from media_dub.common.s3_sevice import (
     save_text_to_s3,
 )
 from media_dub.pipeline.celery_app import app
-from celery import signature
 
 if __name__ == "__main__":
     db.init_db()
@@ -17,7 +18,8 @@ if __name__ == "__main__":
 
     with db.get_db_session() as session:
         id = db.insert_job(session)
-        job_stage_res = db.insert_job_stage(session, db.JobStageType.PROCESSING_SEGMENTS, id, db.WorkStatus.IN_PROGRESS)
+        job_stage_res = db.insert_job_stage(session, db.JobStageType.PROCESSING_SEGMENTS, id,
+                                            db.WorkStatus.IN_PROGRESS)
         seg_id = db.insert_segment(session, id, 10000, 15000)
         seg_stage_res = db.insert_segment_stage(session, "Voice over", seg_id)
 

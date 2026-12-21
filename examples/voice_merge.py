@@ -1,6 +1,8 @@
 import os
 import time
 
+from celery import chain, chord, signature
+
 import media_dub.common.database as db
 from media_dub.common.s3_sevice import (
     generate_temporary_url,
@@ -8,7 +10,6 @@ from media_dub.common.s3_sevice import (
     save_text_to_s3,
 )
 from media_dub.pipeline.celery_app import app
-from celery import signature, chain, chord
 
 
 def start_dubbing_workflow(segment_ids: list[int]):
@@ -37,12 +38,12 @@ phrases = [
     {
         "text": "Hello, let me start",
         "start": 0,
-        "finish": 5000 
+        "finish": 5000
     },
     {
         "text": "This is just a test",
         "start": 5000,
-        "finish": 10000 
+        "finish": 10000
     },
     {
         "text": "You can change this",
@@ -60,7 +61,8 @@ if __name__ == "__main__":
 
     with db.get_db_session() as session:
         id = db.insert_job(session)
-        job_stage_res = db.insert_job_stage(session, db.JobStageType.PROCESSING_SEGMENTS, id, db.WorkStatus.IN_PROGRESS)
+        job_stage_res = db.insert_job_stage(session, db.JobStageType.PROCESSING_SEGMENTS, id,
+                                            db.WorkStatus.IN_PROGRESS)
 
         for phrase in phrases:
             seg_id = db.insert_segment(session, id, phrase["start"], phrase["finish"])
@@ -68,12 +70,12 @@ if __name__ == "__main__":
             s3.upload_file("./examples/sample_audio.wav", "english-segment-voice", f"{seg_id}.wav")
             save_text_to_s3("russian-text", f"{seg_id}.txt", phrase["text"])
 
-            segment_list.append(seg_id)      
+            segment_list.append(seg_id)
 
     print("Uploaded and submitted")
 
     future = start_dubbing_workflow(segment_list)
-    
+
     print(f"Submitted job {id}")
 
     future.get()
