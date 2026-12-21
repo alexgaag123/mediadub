@@ -1,0 +1,55 @@
+# Перед началом:
+Убедитесь, что у вас развернуты (как-то) БД, S3 хранилище и брокер сообщений, а креды к ним указаны в .env.
+В базе должны быть созданы таблицы из scripts/init.sql
+В брокере должны быть следующие очереди:
+- diarization_queue
+- asr_queue
+- translation_queue
+- voice_over_queue
+- merge_queue
+
+
+В S3 должны быть следущие бакеты:
+- english-audio
+- english-segment-voice
+- english-text
+- russian-text
+- russian-segment-voice
+- merged-audio
+
+По хорошему, и бакеты, и очереди, должны настаиваться в отдельном скрипте, но мне пока не до этого.
+
+# Как запустить в контенерах:
+
+## Воркер ответственный за озвучку
+```bash
+docker compose -f deployment/workers/voice-over/docker-compose.yaml up -d --build
+```
+
+## Воркер ответственный за перевод
+```bash
+docker compose -f deployment/workers/translation/docker-compose.yaml up -d --build
+```
+
+## Воркер ответственный за соединение итогового аудио
+```bash
+docker compose -f deployment/workers/merge/docker-compose.yaml up -d --build
+```
+
+## Воркер ответственный за diarization
+```bash
+docker compose -f deployment/workers/diarization/docker-compose.yaml up -d --build
+```
+
+## Воркер ответственный за asr
+```bash
+docker compose -f deployment/workers/asr/docker-compose.yaml up -d --build
+```
+В последних двух пока что нету тяжелых cuda зависимостей, т.к. модели под них еще не сделаны.
+Как будет готово - compose файлы станут похожи на этап перевода/озвучки.
+
+## Сервис
+```bash
+docker compose -f deployment/service/docker-compose.yaml up -d --build
+```
+После того как сервис запустится, можно перейти по 127.0.0.1:8000/docs (или по IP виртуалки где он развернут), там будет описание ручек
