@@ -1,6 +1,7 @@
 import os
-import urllib.parse
 import socket
+import urllib.parse
+
 from celery import Celery
 
 RABBITMQ_USER = os.getenv("RABBITMQ_USER")
@@ -29,6 +30,10 @@ match WORKER_TYPE:
         include_tasks = ["media_dub.pipeline.stage_translation.tasks"]
     case "audio-merge":
         include_tasks = ["media_dub.pipeline.stage_merge.tasks"]
+    case "asr":
+        include_tasks = ["media_dub.pipeline.stage_asr.tasks"]
+    case "diarization":
+        include_tasks = ["media_dub.pipeline.stage_diarization.tasks"]
 
 app = Celery(
     "media_dub",

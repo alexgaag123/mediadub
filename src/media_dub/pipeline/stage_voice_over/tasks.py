@@ -1,40 +1,19 @@
 import logging
 import tempfile
 
-import torch
-from omnivoice import OmniVoice
-import soundfile as sf
+from celery.signals import worker_process_init
 
 import media_dub.common.database as db
-from celery.signals import worker_process_init
 from media_dub.common.s3_sevice import get_s3_client, load_text_from_s3
+from media_dub.core.voice_over import VoiceOverWorkerModelOmniVoice
 from media_dub.pipeline.celery_app import app
 
 
-class VoiceOverWorkerModelOmniVoice:
-    def __init__(self):
-
-        self.device = "cuda" if torch.cuda.is_available() else "cpu"
-        self.model = OmniVoice.from_pretrained("drbaph/OmniVoice-bf16",
-                                               device_map="cuda:0", dtype=torch.float16)
-
-    def voice_over(self, path_to_reference: str, text: str, savepath: str, duration: int) -> str:
-
-        generated_audio = self.model.generate(text=text, ref_audio=path_to_reference,
-                                              duration=duration)
-        sf.write(savepath, generated_audio[0], 24000)
-
-
-
-
 @worker_process_init.connect
-def init_translation_model(**kwargs):
+def init(**kwargs):
     app.logger = logging.getLogger(__name__)
     app.logger.info("Load OmniVoice...")
     app.voice_over_model = VoiceOverWorkerModelOmniVoice()
-
-    db.init_db()
-
 
 @app.task(name="media_dub.stage_voice_over", queue="voice_over_queue", acks_late=True)
 def voice_over_task(segment_id: int) -> int:
@@ -81,23 +60,12 @@ def voice_over_task(segment_id: int) -> int:
             db.update_segment_stage_status(session, db.SegmentStageType.VOICE_OVER,
                                            segment_id, db.WorkStatus.FINISHED)
 
-            segment = db.get_segment_by_id(session, segment_id)
-
-            db.set_job_stage_finished_time(session, db.JobStageType.PROCESSING_SEGMENTS, segment.job_id)
-            db.update_job_stage_status(session, db.JobStageType.PROCESSING_SEGMENTS,
-                                       segment.job_id, db.WorkStatus.FINISHED)
-
         return segment_id
 
     except Exception as e:
-        app.logger.error(f"Error in translation: {e}")
+        app.logger.error(f"Error in voice over: {e}")
+
         with db.get_db_session() as session:
-            db.update_segment_stage_status(session, db.SegmentStageType.VOICE_OVER,
-                                   segment_id, db.WorkStatus.FAILED)
+            db.mark_job_failed_by_segment_id(session, segment_id)
 
-            segment = db.get_segment_by_id(session, segment_id)
-
-            db.update_job_stage_status(session, db.JobStageType.PROCESSING_SEGMENTS,
-                                                   segment.job_id, db.WorkStatus.FAILED)
-
-        raise e
+        raise
