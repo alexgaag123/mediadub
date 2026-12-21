@@ -1,0 +1,20 @@
+services:
+  worker-diarization:
+    build:
+      context: ../../../
+      dockerfile: Dockerfile
+      args:
+        WORKER_GROUP: diarization
+    container_name: media_dub_worker_diarization
+    env_file:
+      - ../../../.env
+    environment:
+      WORKER_TYPE: diarization
+    command: >
+      uv run --frozen --no-dev --group diarization
+      celery -A media_dub.pipeline.celery_app worker
+      -Q diarization_queue
+      -P solo
+      -l info
+      -n diarization@%h
+    restart: unless-stopped

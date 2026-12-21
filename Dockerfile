@@ -17,13 +17,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
+RUN useradd --create-home --shell /bin/bash appuser
+
 WORKDIR /app
 
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PYTHON_INSTALL_DIR=/opt/uv/python \
-    HF_HOME=/root/.cache/huggingface \
+    HF_HOME=/home/appuser/.cache/huggingface \
     PATH="/app/.venv/bin:$PATH"
 
 ARG WORKER_GROUP
@@ -34,7 +36,10 @@ RUN uv sync --frozen --no-cache-dir --no-dev --no-install-project --group ${WORK
 
 
 COPY src ./src
-RUN uv sync --frozen --no-cache-dir --no-dev --group ${WORKER_GROUP}
+RUN uv sync --frozen --no-cache-dir --no-dev --group ${WORKER_GROUP} \
+    && mkdir -p /home/appuser/.cache/huggingface \
+    && chown -R appuser:appuser /app /home/appuser
 
+USER appuser
 
 CMD ["echo", "hello, perhaps you did no specified command using docker-compose?"]

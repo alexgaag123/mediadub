@@ -1,0 +1,20 @@
+services:
+  worker-asr:
+    build:
+      context: ../../../
+      dockerfile: Dockerfile
+      args:
+        WORKER_GROUP: asr
+    container_name: media_dub_worker_asr
+    env_file:
+      - ../../../.env
+    environment:
+      WORKER_TYPE: asr
+    command: >
+      uv run --frozen --no-dev --group asr
+      celery -A media_dub.pipeline.celery_app worker
+      -Q asr_queue
+      -P solo
+      -l info
+      -n asr@%h
+    restart: unless-stopped

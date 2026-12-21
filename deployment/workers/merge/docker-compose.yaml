@@ -1,0 +1,20 @@
+services:
+  worker-audio-merge:
+    build:
+      context: ../../../
+      dockerfile: Dockerfile
+      args:
+        WORKER_GROUP: audio-merge
+    container_name: media_dub_worker_audio_merge
+    env_file:
+      - ../../../.env
+    environment:
+      WORKER_TYPE: audio-merge
+    command: >
+      uv run --frozen --no-dev --group audio-merge
+      celery -A media_dub.pipeline.celery_app worker
+      -Q merge_queue
+      -P solo
+      -l info
+      -n audio-merge@%h
+    restart: unless-stopped
