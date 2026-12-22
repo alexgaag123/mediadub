@@ -1,3 +1,4 @@
+import statistics
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -5,6 +6,7 @@ from sqlalchemy.orm import Session
 
 import media_dub.common.database as db
 import media_dub.pipeline.workflow as workflow
+import media_dub.service.metrics as metrics
 from media_dub.service.dependencies import get_db, verify_jwt
 from media_dub.service.schemas import (
     REVERSE_STAGE_MAP,
@@ -16,6 +18,9 @@ from media_dub.service.schemas import (
     JobStatusName,
     JobStatusResponse,
     SubmitJobResponse,
+    ServiceInfoResponse,
+    ServiceStatsResponse,
+    DeleteHistoryResponse,
 )
 
 router = APIRouter()
@@ -23,10 +28,9 @@ router = APIRouter()
 ALLOWED_WAV_TYPES = {"audio/wav", "audio/x-wav", "audio/wave"}
 
 @router.post("/forward")
-def forward_audio(
-    file: UploadFile = File(...),
-    session: Session = Depends(get_db),
-    _user: dict[str, Any] = Depends(verify_jwt),
+def forward_audio(file: UploadFile = File(...),
+                  session: Session = Depends(get_db),
+                  _user: dict[str, Any] = Depends(verify_jwt),
 ) -> SubmitJobResponse:
     if not file.filename or not file.filename.lower().endswith(".wav"):
         raise HTTPException(status_code=400, detail="Expected .wav")
@@ -43,9 +47,8 @@ def forward_audio(
         raise HTTPException(status_code=500, detail=f"Error processing audio: {e}") from e
 
 @router.get("/jobs/status/{job_id}")
-def get_job_status(
-    job_id: int,
-    session: Session = Depends(get_db),
+def get_job_status(job_id: int,
+                   session: Session = Depends(get_db),
 ) -> JobStatusResponse:
     info = workflow.get_job_status_info(session, job_id)
     if info is None:
@@ -61,10 +64,9 @@ def get_job_status(
     )
 
 @router.get("/jobs/{job_id}/stages/{stage_name}")
-def get_job_stage(
-    job_id: int,
-    stage_name: JobStageName,
-    session: Session = Depends(get_db),
+def get_job_stage(job_id: int,
+                  stage_name: JobStageName,
+                  session: Session = Depends(get_db),
 ) -> JobStageResponse:
     info = workflow.get_job_stage_info(session, job_id, STAGE_MAP[stage_name])
     if info is None:
@@ -81,10 +83,9 @@ def get_job_stage(
     )
 
 @router.get("/jobs/{job_id}/result")
-def get_job_result(
-    job_id: int,
-    session: Session = Depends(get_db),
-    _user: dict[str, Any] = Depends(verify_jwt),
+def get_job_result(job_id: int,
+                   session: Session = Depends(get_db),
+                   _user: dict[str, Any] = Depends(verify_jwt),
 ) -> JobResultResponse:
     info = workflow.get_job_result_info(session, job_id)
     if info is None:
@@ -102,4 +103,42 @@ def get_job_result(
         job_id=info["job_id"],
         status=mapped_status,
         download_url=info["download_url"],
+    )
+
+@router.get("/info")
+def get_service_info() -> ServiceInfoResponse:
+    return ServiceInfoResponse(
+        name="Media dub service",
+        version="0.0.1",
+        description="Service, which translates and voice overs given audios",
+        stages=[stage.value for stage in JobStageName],
+    )
+
+@router.get("/stats")
+def get_service_stats(session: Session = Depends(get_db)) -> ServiceStatsResponse:
+    total_jobs = session.query(db.Job).count()
+    latencies = list(metrics.REQUEST_LATENCIES_MS)
+
+    if len(latencies) >= 2:
+        q = statistics.quantiles(latencies, n=100)
+        p50, p95, p99 = round(q[49], 2), round(q[94], 2), round(q[98], 2)
+    else:
+        p50 = p95 = p99 = 0.0
+
+    return ServiceStatsResponse(
+        total_requests=metrics.TOTAL_REQUESTS,
+        total_jobs=total_jobs,
+        p50_latency_ms=p50,
+        p95_latency_ms=p95,
+        p99_latency_ms=p99,
+    )
+
+@router.delete("/history")
+def delete_history(session: Session = Depends(get_db),
+                   _user: dict[str, Any] = Depends(verify_jwt),
+) -> DeleteHistoryResponse:
+    db.clear_all_tables(session)
+    return DeleteHistoryResponse(
+        status="success",
+        message="Job history cleared",
     )

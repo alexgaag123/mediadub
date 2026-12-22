@@ -67,7 +67,7 @@ uv run --env-file .env python ./examples/voice_merge.py
 ### Запуск FastAPI сервиса для локального дебага:
 
 ```bash
-uv run uvicorn media_dub.service.main:app --port 8898 --host 0.0.0.0
+uv run --env-file .env uvicorn media_dub.service.main:app --port 8898 --host 0.0.0.0
 ```
 
 

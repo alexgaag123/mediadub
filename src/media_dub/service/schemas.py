@@ -59,3 +59,20 @@ class JobResultResponse(BaseModel):
     job_id: int
     status: JobStatusName
     download_url: str
+
+class ServiceInfoResponse(BaseModel):
+    name: str
+    version: str
+    description: str
+    stages: list[JobStageName]
+
+class DeleteHistoryResponse(BaseModel):
+    status: str
+    message: str
+
+class ServiceStatsResponse(BaseModel):
+    total_requests: int
+    total_jobs: int
+    p50_latency_ms: float
+    p95_latency_ms: float
+    p99_latency_ms: float
