@@ -14,7 +14,6 @@ services:
       uv run --frozen --no-dev --group audio-merge
       celery -A media_dub.pipeline.celery_app worker
       -Q merge_queue
-      -P solo
       -l info
       -n audio-merge@%h
     restart: unless-stopped
