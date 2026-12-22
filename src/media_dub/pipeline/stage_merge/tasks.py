@@ -20,7 +20,10 @@ def merge_task(segment_list: list[int]) -> int:
     job_id: int | None = None
     try:
         with db.get_db_session() as session:
-            job_id = db.get_segment_by_id(session, segment_list[0]).job_id
+            first_seg = db.get_segment_by_id(session, segment_list[0])
+            if first_seg is None:
+                raise ValueError(f"Segment {segment_list[0]} not found")
+            job_id = first_seg.job_id
 
             db.set_job_stage_finished_time(session, db.JobStageType.PROCESSING_SEGMENTS, job_id)
             db.update_job_stage_status(session, db.JobStageType.PROCESSING_SEGMENTS,
@@ -37,7 +40,10 @@ def merge_task(segment_list: list[int]) -> int:
         with db.get_db_session() as session:
             segments = []
             for seg_id in segment_list:
-                segments.append(db.get_segment_by_id(session, seg_id))
+                seg = db.get_segment_by_id(session, seg_id)
+                if seg is None:
+                    raise ValueError(f"Segment {seg_id} not found")
+                segments.append(seg)
 
             for seg in segments:
                 buf = io.BytesIO()

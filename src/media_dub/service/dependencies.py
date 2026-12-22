@@ -9,8 +9,8 @@ from sqlalchemy.orm import Session
 
 import media_dub.common.database as db
 
-JWT_SECRET = os.getenv("JWT_SECRET")
-JWT_ALGORITHM = os.getenv("JWT_ALGORITHM")
+JWT_SECRET = os.getenv("JWT_SECRET") or "dev-secret-key"
+JWT_ALGORITHM = os.getenv("JWT_ALGORITHM") or "HS256"
 
 security = HTTPBearer(auto_error=False)
 

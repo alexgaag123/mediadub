@@ -24,7 +24,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship,
 DB_IP = os.getenv("IP")
 DB_PORT = os.getenv("DB_PORT")
 DB_USER = os.getenv("DB_USER")
-DB_PASSWORD = urllib.parse.quote_plus(os.getenv("DB_PASSWORD"))
+DB_PASSWORD = urllib.parse.quote_plus(os.getenv("DB_PASSWORD", ""))
 DB_NAME = os.getenv("DB_NAME")
 
 # "postgresql://user:password@localhost:5432/dbname"
@@ -251,6 +251,8 @@ def get_db_session():
             if SessionLocal is None:
                 init_db()
 
+    assert SessionLocal is not None
+
     session = SessionLocal()
     try:
         yield session
@@ -431,5 +433,7 @@ def mark_job_failed_by_job_id(session, job_id: int):
 
 def mark_job_failed_by_segment_id(session, segment_id: int):
     segment = get_segment_by_id(session, segment_id)
+    if segment is None:
+        raise ValueError(f"Segment {segment_id} not found")
 
     mark_job_failed_by_job_id(session, segment.job_id)

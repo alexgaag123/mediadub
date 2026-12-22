@@ -5,14 +5,14 @@ import urllib.parse
 from celery import Celery
 
 RABBITMQ_USER = os.getenv("RABBITMQ_USER")
-RABBITMQ_PASS = os.getenv("RABBITMQ_PASSWORD")
+RABBITMQ_PASS = os.getenv("RABBITMQ_PASSWORD", "")
 RABBITMQ_HOST = os.getenv("IP")
 RABBITMQ_PORT = os.getenv("RABBITMQ_PORT")
 
 DB_IP = os.getenv("IP")
 DB_PORT = os.getenv("DB_PORT")
 DB_USER = os.getenv("DB_USER")
-DB_PASSWORD = urllib.parse.quote_plus(os.getenv("DB_PASSWORD"))
+DB_PASSWORD = urllib.parse.quote_plus(os.getenv("DB_PASSWORD", ""))
 DB_NAME = os.getenv("DB_NAME")
 
 DATABASE_URL = f"db+postgresql://{DB_USER}:{DB_PASSWORD}@{DB_IP}:{DB_PORT}/{DB_NAME}"

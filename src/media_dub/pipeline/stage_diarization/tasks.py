@@ -36,9 +36,9 @@ def diarization_task(job_id: int) -> list[int]:
         with db.get_db_session() as session:
             for chunk in result:
                 seg_id = db.insert_segment(session, job_id, chunk.start_time_ms, chunk.end_time_ms)
-                db.insert_segment_stage(session, "ASR", seg_id)
-                db.insert_segment_stage(session, "Translation", seg_id)
-                db.insert_segment_stage(session, "Voice over", seg_id)
+                db.insert_segment_stage(session, db.SegmentStageType.ASR, seg_id)
+                db.insert_segment_stage(session, db.SegmentStageType.TRANSLATION, seg_id)
+                db.insert_segment_stage(session, db.SegmentStageType.VOICE_OVER, seg_id)
                 s3.upload_fileobj(
                     Fileobj=io.BytesIO(chunk.wav_bytes),
                     Bucket="english-segment-voice",

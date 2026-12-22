@@ -42,9 +42,10 @@ def voice_over_task(segment_id: int) -> int:
                     db.update_segment_stage_status(session, db.SegmentStageType.VOICE_OVER,
                                         segment_id, db.WorkStatus.IN_PROGRESS)
                     segment = db.get_segment_by_id(session, segment_id)
-                    duration = segment.end_time - segment.start_time
+                    if segment is None:
+                        raise ValueError(f"Segment {segment_id} not found")
+                    duration = float(segment.end_time - segment.start_time) / 1000.0
 
-                duration = float(duration) / 1000.0
                 app.logger.info(f"Started audio generation for {downloaded_str}")
                 worker_model.voice_over(reference_wav.name, downloaded_str,
                                         result_wav.name, duration)

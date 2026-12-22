@@ -111,7 +111,7 @@ def get_service_info() -> ServiceInfoResponse:
         name="Media dub service",
         version="0.0.1",
         description="Service, which translates and voice overs given audios",
-        stages=[stage.value for stage in JobStageName],
+        stages=list(JobStageName)
     )
 
 @router.get("/stats")
