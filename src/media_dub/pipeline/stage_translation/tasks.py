@@ -4,12 +4,13 @@ from celery.signals import worker_process_init
 
 import media_dub.common.database as db
 from media_dub.common.s3_sevice import load_text_from_s3, save_text_to_s3
-from media_dub.core.translation import TranslationWorkerModelNLLB200
 from media_dub.pipeline.celery_app import app
 
 
 @worker_process_init.connect
 def init(**kwargs):
+    from media_dub.core.translation import TranslationWorkerModelNLLB200
+
     app.logger = logging.getLogger(__name__)
     app.translation_model = TranslationWorkerModelNLLB200()
     app.logger.info("Loaded NLLB-200")

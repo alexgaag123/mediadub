@@ -169,6 +169,7 @@ class Segment(Base):
         Numeric(10, 3),
         nullable=False
     )
+    speaker_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     job: Mapped["Job"] = relationship(
         back_populates="segments"
@@ -297,11 +298,14 @@ def insert_job_stage(session, stage_type: JobStageType, job_id: int,
     return (new_stage.stage, new_stage.job_id)
 
 
-def insert_segment(session, job_id: int, start_time: float, end_time: float) -> int:
+def insert_segment(
+    session, job_id: int, start_time: float, end_time: float, speaker_id: str | None = None,
+) -> int:
     new_segment = Segment(
         job_id=job_id,
         start_time=Decimal(str(start_time)),
-        end_time=Decimal(str(end_time))
+        end_time=Decimal(str(end_time)),
+        speaker_id=speaker_id,
     )
 
     session.add(new_segment)

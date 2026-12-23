@@ -36,9 +36,11 @@ docker compose -f deployment/workers/translation/docker-compose.yaml up -d --bui
 docker compose -f deployment/workers/merge/docker-compose.yaml up -d --build
 ```
 
-## Воркер ответственный за diarization
+## Диаризация
+
+Подготовьте модели, выполните миграцию БД и заполните пути в .env по [инструкции](DIARIZATION.md).
 ```bash
-docker compose -f deployment/workers/diarization/docker-compose.yaml up -d --build
+docker compose --env-file .env -f deployment/workers/diarization/docker-compose.yaml up -d --build
 ```
 
 ## Распознавание речи (ASR)

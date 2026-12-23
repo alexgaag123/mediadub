@@ -5,12 +5,13 @@ from celery.signals import worker_process_init
 
 import media_dub.common.database as db
 from media_dub.common.s3_sevice import get_s3_client, load_text_from_s3
-from media_dub.core.voice_over import VoiceOverWorkerModelOmniVoice
 from media_dub.pipeline.celery_app import app
 
 
 @worker_process_init.connect
 def init(**kwargs):
+    from media_dub.core.voice_over import VoiceOverWorkerModelOmniVoice
+
     app.logger = logging.getLogger(__name__)
     app.logger.info("Load OmniVoice...")
     app.voice_over_model = VoiceOverWorkerModelOmniVoice()

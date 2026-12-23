@@ -141,7 +141,7 @@ def get_service_info() -> ServiceInfoResponse:
         version="0.0.1",
         description=(
             "English to Russian dubbing with Cohere Transcribe 2.0, NLLB-200 and OmniVoice. "
-            "Diarization currently uses example segments."
+            "Speaker diarization uses Nemotron 3 Diarization and ReDimNet2."
         ),
         stages=list(JobStageName)
     )

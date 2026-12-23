@@ -29,7 +29,8 @@ CREATE TABLE segments (
     job_id INT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
 
     start_time NUMERIC(10, 3) NOT NULL,
-    end_time NUMERIC(10, 3) NOT NULL
+    end_time NUMERIC(10, 3) NOT NULL,
+    speaker_id VARCHAR(64)
 );
 
 
