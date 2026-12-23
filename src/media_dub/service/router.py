@@ -1,36 +1,66 @@
 import statistics
-from typing import Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 import media_dub.common.database as db
 import media_dub.pipeline.workflow as workflow
-import media_dub.service.metrics as metrics
-from media_dub.service.dependencies import get_db, verify_jwt
+from media_dub.service import health, metrics, reports
+from media_dub.service.dependencies import get_db, issue_token, verify_jwt
 from media_dub.service.schemas import (
     REVERSE_STAGE_MAP,
     STAGE_MAP,
     STATUS_MAP,
     DeleteHistoryResponse,
+    HealthResponse,
+    HistoryResponse,
     JobResultResponse,
     JobStageName,
     JobStageResponse,
     JobStatusName,
     JobStatusResponse,
+    Login,
     ServiceInfoResponse,
     ServiceStatsResponse,
     SubmitJobResponse,
+    TokenResponse,
 )
 
 router = APIRouter()
 
 ALLOWED_WAV_TYPES = {"audio/wav", "audio/x-wav", "audio/wave"}
 
-@router.post("/forward")
+
+@router.post("/token", responses={401: {}, 503: {}})
+def login(credentials: Login) -> TokenResponse:
+    """Issue a one-hour token for the shared service account."""
+    return issue_token(credentials)
+
+
+@router.get("/health", responses={503: {"model": HealthResponse}})
+def get_health(response: Response) -> HealthResponse:
+    """Check PostgreSQL, RabbitMQ and MinIO readiness."""
+    checks = health.readiness()
+    if not all(checks.model_dump().values()):
+        response.status_code = 503
+    return checks
+
+
+@router.get("/history", dependencies=[Depends(verify_jwt)], responses={401: {}})
+def get_history(
+    session: Session = Depends(get_db),
+    status: JobStatusName | None = None,
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+) -> HistoryResponse:
+    """List matching jobs, newest first. Processing time is in seconds."""
+    return reports.history(session, status, limit, offset)
+
+
+@router.post("/forward", dependencies=[Depends(verify_jwt)], responses={401: {}})
 def forward_audio(file: UploadFile = File(...),
                   session: Session = Depends(get_db),
-                  _user: dict[str, Any] = Depends(verify_jwt),
 ) -> SubmitJobResponse:
     if not file.filename or not file.filename.lower().endswith(".wav"):
         raise HTTPException(status_code=400, detail="Expected .wav")
@@ -82,10 +112,9 @@ def get_job_stage(job_id: int,
         finished_at=info["finished_at"],
     )
 
-@router.get("/jobs/{job_id}/result")
+@router.get("/jobs/{job_id}/result", dependencies=[Depends(verify_jwt)], responses={401: {}})
 def get_job_result(job_id: int,
                    session: Session = Depends(get_db),
-                   _user: dict[str, Any] = Depends(verify_jwt),
 ) -> JobResultResponse:
     info = workflow.get_job_result_info(session, job_id)
     if info is None:
@@ -110,32 +139,39 @@ def get_service_info() -> ServiceInfoResponse:
     return ServiceInfoResponse(
         name="Media dub service",
         version="0.0.1",
-        description="Service, which translates and voice overs given audios",
+        description=(
+            "English to Russian dubbing with Cohere Transcribe 2.0, NLLB-200 and OmniVoice. "
+            "Diarization currently uses example segments."
+        ),
         stages=list(JobStageName)
     )
 
 @router.get("/stats")
 def get_service_stats(session: Session = Depends(get_db)) -> ServiceStatsResponse:
-    total_jobs = session.query(db.Job).count()
+    """HTTP latency in ms and durations of completed stages in seconds."""
+    query = select(db.Job.status, func.count()).group_by(db.Job.status)
+    counts = {status: count for status, count in session.execute(query)}
     latencies = list(metrics.REQUEST_LATENCIES_MS)
 
-    if len(latencies) >= 2:
-        q = statistics.quantiles(latencies, n=100)
+    if latencies:
+        q = statistics.quantiles(latencies, n=100, method="inclusive")
         p50, p95, p99 = round(q[49], 2), round(q[94], 2), round(q[98], 2)
     else:
         p50 = p95 = p99 = 0.0
 
     return ServiceStatsResponse(
         total_requests=metrics.TOTAL_REQUESTS,
-        total_jobs=total_jobs,
+        total_jobs=sum(counts.values()),
+        finished_jobs=counts.get(db.WorkStatus.FINISHED, 0),
+        failed_jobs=counts.get(db.WorkStatus.FAILED, 0),
+        stages=reports.stage_stats(session),
         p50_latency_ms=p50,
         p95_latency_ms=p95,
         p99_latency_ms=p99,
     )
 
-@router.delete("/history")
+@router.delete("/history", dependencies=[Depends(verify_jwt)], responses={401: {}})
 def delete_history(session: Session = Depends(get_db),
-                   _user: dict[str, Any] = Depends(verify_jwt),
 ) -> DeleteHistoryResponse:
     db.clear_all_tables(session)
     return DeleteHistoryResponse(

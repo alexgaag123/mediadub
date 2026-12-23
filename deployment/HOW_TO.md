@@ -41,12 +41,19 @@ docker compose -f deployment/workers/merge/docker-compose.yaml up -d --build
 docker compose -f deployment/workers/diarization/docker-compose.yaml up -d --build
 ```
 
-## Воркер ответственный за asr
+## Распознавание речи (ASR)
+
+Для запуска через Compose нужны GPU NVIDIA, драйвер с поддержкой CUDA 13.0
+и NVIDIA Container Toolkit. В корневом файле `.env` укажите в `ASR_MODEL_PATH`
+абсолютный путь к локальному каталогу весов [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0).
+Каталог должен быть доступен для чтения пользователю контейнера. Compose
+монтирует его в `/models/cohere` только для чтения.
+
+Из корня проекта выполните
+
 ```bash
-docker compose -f deployment/workers/asr/docker-compose.yaml up -d --build
+docker compose --env-file .env -f deployment/workers/asr/docker-compose.yaml up -d --build
 ```
-В последних двух пока что нету тяжелых cuda зависимостей, т.к. модели под них еще не сделаны.
-Как будет готово - compose файлы станут похожи на этап перевода/озвучки.
 
 ## Сервис
 ```bash

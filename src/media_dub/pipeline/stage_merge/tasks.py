@@ -101,4 +101,4 @@ def spawn_segments(self, segment_ids: list[int], segment_template: dict, merge_s
         branch.tasks[0].kwargs = {"segment_id": seg_id}
         pipelines.append(branch)
 
-    return self.replace(chord(pipelines)(final_merge))
+    return self.replace(chord(pipelines, final_merge))

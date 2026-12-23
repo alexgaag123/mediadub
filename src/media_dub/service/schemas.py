@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import StrEnum
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, SecretStr
 
 import media_dub.common.database as db
 
@@ -70,9 +70,49 @@ class DeleteHistoryResponse(BaseModel):
     status: str
     message: str
 
+class StageStats(BaseModel):
+    count: int
+    avg_seconds: float
+    p95_seconds: float
+
+
 class ServiceStatsResponse(BaseModel):
     total_requests: int
     total_jobs: int
     p50_latency_ms: float
     p95_latency_ms: float
     p99_latency_ms: float
+    finished_jobs: int
+    failed_jobs: int
+    stages: dict[str, StageStats]
+
+
+class Login(BaseModel):
+    username: str = Field(min_length=1)
+    password: SecretStr = Field(min_length=1)
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int
+
+
+class HealthResponse(BaseModel):
+    postgres: bool
+    rabbitmq: bool
+    minio: bool
+
+
+class HistoryItem(BaseModel):
+    job_id: int
+    status: JobStatusName
+    submitted_at: datetime
+    finished_at: datetime | None
+    processing_time: float | None
+    segments_count: int
+
+
+class HistoryResponse(BaseModel):
+    total: int
+    items: list[HistoryItem]

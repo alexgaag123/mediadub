@@ -10,8 +10,22 @@ services:
       - ../../../.env
     environment:
       WORKER_TYPE: asr
+      ASR_MODEL_PATH: /models/cohere
+    volumes:
+      - type: bind
+        source: ${ASR_MODEL_PATH:?Set ASR_MODEL_PATH to the local Cohere model directory}
+        target: /models/cohere
+        read_only: true
+        bind:
+          create_host_path: false
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
     command: >
-      uv run --frozen --no-dev --group asr
       celery -A media_dub.pipeline.celery_app worker
       -Q asr_queue
       -P solo

@@ -39,7 +39,9 @@ diarization = [
 ]
 
 asr = [
-
+    "numpy",
+    "torch>=2.0.0",
+    "transformers[chat-template]>=5.27.0",
 ]
 
 service = [
