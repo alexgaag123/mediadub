@@ -7,6 +7,8 @@ academic year.
 
 [Русская версия](README_RU.md)
 
+[Notebook and dubbing CLI quickstart (Russian)](notebooks/README.md)
+
 ## Project Idea
 
 The goal is to build an application that receives a video in the source
@@ -175,6 +177,22 @@ Voice cloning quality is evaluated with several complementary measures:
 All TTS models must be evaluated on the same characters, utterances, and texts.
 Human ratings should be collected from several listeners, not only from the
 model developer.
+
+## Experiment Notebook
+
+[Speech synthesis and voice cloning benchmark](notebooks/voice-cloning-benchmark.ipynb)
+contains Bazinga/FLORES-200 data analysis, TTS comparisons, voice similarity and
+intelligibility metrics, and three EN→RU pipeline examples.
+
+Run it in Google Colab or Kaggle with a GPU and `HF_TOKEN` configured in Secrets.
+Start with section 1. Setup, cache handling, and model limitations are described
+in the notebook. FLORES-200 is used only for analysis and evaluation.
+
+The final cell exports a single [HTML comparison](reports/tts-sidon-comparison.html)
+and its [JSON summary](reports/tts-sidon-summary.json), with full model names,
+paired reference modes (original / Sarulab Sidon v0.1), sample provenance,
+measurement counts, and reasons for skipped models. The report identifies its run;
+earlier notebook outputs and audio examples are preserved.
 
 ## Initial Experiment
 
