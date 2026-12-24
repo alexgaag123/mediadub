@@ -82,6 +82,8 @@ packages = ["src/media_dub"]
 
 [tool.ruff]
 line-length = 100
+# Keep the exported Kaggle benchmarks and their captured results as published.
+extend-exclude = ["notebooks/*.ipynb"]
 
 [tool.ruff.lint]
 select = [

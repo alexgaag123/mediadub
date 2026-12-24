@@ -33,17 +33,15 @@ def test_auto_uses_complete_omnivoice_mode_and_ignores_other_models():
 
 
 def test_auto_maximizes_similarity_and_never_uses_incomplete_scores():
-    report = {
-        "sample": {"count": 128},
-        "rows": [
-            row("omni", wavlm=0.31),
-            row("omni", sidon=True, wavlm=0.56),
-            dict(row("omni", wavlm=0.91), n_wavlm=3),
-        ],
-    }
+    rows = [
+        row("omni", wavlm=0.31),
+        row("omni", sidon=True, wavlm=0.56),
+        dict(row("omni", wavlm=0.91), n_wavlm=3),
+    ]
+    report = {"sample": {"count": 128}, "rows": rows}
     assert dub_line.select_sidon(report, "wavlm", "auto") == (True, 0.56)
     with pytest.raises(ValueError, match="полного покрытия"):
-        dub_line.select_sidon(dict(report, rows=report["rows"][2:]), "wavlm", "auto")
+        dub_line.select_sidon(dict(report, rows=rows[2:]), "wavlm", "auto")
 
 
 def test_auto_accepts_russian_benchmark_schema():

@@ -20,7 +20,7 @@ def load_helpers():
             ):
                 import time
 
-                batch_helpers = [
+                batch_helpers: list[ast.stmt] = [
                     item
                     for item in ast.parse(ast.literal_eval(node.value)).body
                     if isinstance(item, ast.FunctionDef) and item.name == "generate_in_batches"
