@@ -90,3 +90,34 @@ def test_ffmpeg_cuts_requested_window_and_preserves_audible_input(tmp_path):
     with wave.open(str(dst), "rb") as audio:
         assert audio.getnframes() == 24000
         assert audio.readframes(1) == b"\x00\x10"
+
+
+def test_score_command_evaluates_existing_wav_without_synthesis(tmp_path, monkeypatch, capsys):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    original = tmp_path / "source.wav"
+    dubbed = tmp_path / "dubbed.wav"
+    text = tmp_path / "translation.txt"
+    text.write_text("Привет мир", encoding="utf-8")
+    decode = Mock()
+    asr = Mock(return_value=["Привет"])
+    similarity = Mock(return_value=({"wavlm": 0.75}, {}))
+    monkeypatch.setattr(dub_line, "decode_utterance", decode)
+    monkeypatch.setattr(dub_line, "asr_transcripts", asr)
+    monkeypatch.setattr(dub_line, "voice_scores", similarity)
+    monkeypatch.setattr(dub_line, "run", Mock(side_effect=AssertionError("unexpected synthesis")))
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace())
+    monkeypatch.setattr(sys, "argv", [
+        "dub_line.py", "score", str(original), str(dubbed),
+        "--text-file", str(text), "--device", "cpu",
+    ])
+
+    assert dub_line.main() == 0
+    assert json.loads(capsys.readouterr().out)["metrics"] == {
+        "wer": 0.5, "cer": 4 / 10, "wavlm": 0.75,
+    }
+    assert asr.call_args.args[0][0][1] == "ru"
+    assert similarity.call_args.kwargs == {"with_ecapa": False}
+    assert [call.args[0] for call in decode.call_args_list] == [dubbed, original]
