@@ -7,11 +7,14 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 from celery.canvas import _chain
+from celery.concurrency import solo
+from celery.utils.dispatch import Signal
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
 from media_dub.common import database as db
 from media_dub.common import s3_sevice
+from media_dub.core import voice_over
 from media_dub.core.diarization import DiarizationWorkerModel, encode_wav
 from media_dub.core.merge import AudioMerger
 from media_dub.pipeline import workflow
@@ -234,6 +237,20 @@ def test_worker_failure_is_recorded(stage, job, diar_model, storage, monkeypatch
     with pytest.raises(RuntimeError, match="model failed"):
         task.run(argument)
     assert_failed(job)
+
+
+def test_voice_worker_aborts_startup_when_model_load_fails(monkeypatch, caplog):
+    signal = Signal()
+    signal.connect(voice.init)
+    monkeypatch.setattr(solo.signals, "worker_process_init", signal)
+    load_model = Mock(side_effect=RuntimeError("weights missing"))
+    monkeypatch.setattr(voice_over, "VoiceOverWorkerModelOmniVoice", load_model)
+
+    with pytest.raises(SystemExit) as exc:
+        solo.TaskPool()
+
+    assert exc.value.code == 1
+    assert "weights missing" in caplog.text
 
 
 def test_voice_over_requires_nonempty_reference_transcript(job, diar_model, storage, monkeypatch):

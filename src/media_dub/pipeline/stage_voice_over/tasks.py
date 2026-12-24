@@ -13,10 +13,15 @@ logger = logging.getLogger(__name__)
 
 @worker_process_init.connect
 def init(**kwargs):
-    from media_dub.core.voice_over import VoiceOverWorkerModelOmniVoice
+    try:
+        from media_dub.core.voice_over import VoiceOverWorkerModelOmniVoice
 
-    logger.info("Loading OmniVoice")
-    app.voice_over_model = VoiceOverWorkerModelOmniVoice()
+        logger.info("Loading OmniVoice")
+        app.voice_over_model = VoiceOverWorkerModelOmniVoice()
+    except Exception as error:
+        logger.exception("Cannot start voice-over worker: OmniVoice failed to load")
+        # Celery logs ordinary signal handler exceptions and continues starting the worker.
+        raise SystemExit(1) from error
 
 
 @app.task(name="media_dub.stage_voice_over", queue="voice_over_queue", acks_late=True)

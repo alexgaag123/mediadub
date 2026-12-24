@@ -559,9 +559,17 @@ def score_existing_audio(argv: list[str]) -> int:
                 scores, issues = voice_scores(
                     reference, dubbed, device, True, work, with_ecapa=False
                 )
-                metrics["wavlm"] = scores["wavlm"]
-                errors.update(issues)
-            except (ImportError, OSError, RuntimeError, ValueError) as error:
+                score = scores["wavlm"]
+                if score is None or not math.isfinite(score):
+                    raise ValueError(issues.get("wavlm", "WavLM не вернул конечную оценку."))
+                metrics["wavlm"] = score
+            except (
+                ImportError,
+                OSError,
+                RuntimeError,
+                ValueError,
+                subprocess.SubprocessError,
+            ) as error:
                 metrics["wavlm"] = None
                 errors["wavlm"] = str(error)
 
