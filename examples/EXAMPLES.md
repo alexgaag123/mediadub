@@ -39,30 +39,34 @@ uv run --env-file .env python ./examples/translation.py
 ```
 
 ### Озвучка
-Сначала положите абсолютно любой .wav файл с речью в examples/sample_audio.wav
-Группа зависимостей
-```bash
-uv sync --group voice-over
-```
-Аналогично прошлому пункту - сначала запускаем воркера.
-```bash
-WORKER_TYPE="voice-over" uv run --group voice-over --env-file .env  celery -A media_dub.pipeline.celery_app worker -Q voice_over_queue -P solo -l info -n voice-over@%h
-```
-Теперь, в другом терминале можно отправить задачу на озвучку.
-```bash
-uv run --env-file .env python ./examples/voice_over.py
-```
-Также, можно дполнительн запустить воркера, который соединяет разыне сегменты в одну аудио дорожку
+
+Подготовьте `examples/sample_audio.wav` с одной английской репликой,
+`examples/sample_audio.txt` с её расшифровкой и `examples/sample_translation.txt`
+с русским переводом. Тексты должны быть в UTF-8.
+
+Запустите воркер и в другом терминале отправьте пример. После завершения скрипт
+напечатает временную ссылку на WAV.
 
 ```bash
-WORKER_TYPE="audio-merge" uv run --group audio-merge --env-file .env  celery -A media_dub.pipeline.celery_app worker -Q merge_queue -P solo -l info -n audio-merge@%h
+WORKER_TYPE=voice-over uv run --locked --group voice-over --env-file .env \
+  celery -A media_dub.pipeline.celery_app worker -Q voice_over_queue -P solo -l info
 ```
-И заслать целый пайплайн - сначала 2 фразы озвучатся, затем соединятся в единую дорожку
 
 ```bash
-uv run --env-file .env python ./examples/voice_merge.py
+uv run --locked --env-file .env python examples/voice_over.py
 ```
 
+Для проверки сборки запустите воркер Merge и выполните `examples/voice_merge.py`.
+Он озвучит вход дважды и разместит обе копии на общей дорожке с паузой в полсекунды.
+
+```bash
+WORKER_TYPE=audio-merge uv run --locked --group audio-merge --env-file .env \
+  celery -A media_dub.pipeline.celery_app worker -Q merge_queue -P solo -l info
+```
+
+```bash
+uv run --locked --env-file .env python examples/voice_merge.py
+```
 
 ### Запуск FastAPI сервиса для локального дебага:
 

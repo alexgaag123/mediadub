@@ -23,6 +23,8 @@ translation = [
 ]
 
 voice-over = [
+    "huggingface_hub>=0.23.0",
+    "numpy>=2.0",
     "soundfile>=0.14.0",
     "omnivoice>=0.2.1",
     "torch>=2.0.0",
@@ -72,6 +74,7 @@ dev = [
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
     "ruff>=0.17.8",
+    "soundfile>=0.14.0",
 ]
 
 [tool.uv.sources]

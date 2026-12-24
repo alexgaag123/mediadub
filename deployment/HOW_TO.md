@@ -21,10 +21,39 @@
 
 # Как запустить в контенерах:
 
-## Воркер ответственный за озвучку
+## Озвучка
+
+Воркер использует закреплённую ревизию `k2-fsa/OmniVoice`. Он читает английскую
+запись, расшифровку ASR и русский перевод. Для синтеза на NVIDIA запустите
+Compose из корня проекта. Веса сохраняются в томе Hugging Face и используются
+при повторных запусках.
+
 ```bash
-docker compose -f deployment/workers/voice-over/docker-compose.yaml up -d --build
+docker compose --env-file .env -f deployment/workers/voice-over/docker-compose.yaml up -d --build
 ```
+
+Одну реплику можно проверить на CPU с Python 3.13, включая Apple Silicon с
+macOS 14 или новее. Возьмите английскую запись «Hello, how are you?» в PCM WAV
+или подставьте соответствующие тексты. Первый запуск загружает веса.
+
+```bash
+CUDA_VISIBLE_DEVICES="" uv run --locked --group voice-over python - <<'PYCODE'
+import wave
+
+from media_dub.core.voice_over import VoiceOverWorkerModelOmniVoice
+
+with wave.open("sample.wav", "rb") as wav:
+    duration = wav.getnframes() / wav.getframerate()
+
+model = VoiceOverWorkerModelOmniVoice()
+model.voice_over("sample.wav", "Привет, как дела?", "dubbed.wav", duration,
+                 ref_text="Hello, how are you?")
+PYCODE
+```
+
+При ошибке из-за слишком длинной озвучки попробуйте короткий по смыслу перевод,
+который естественно произносится за время исходной реплики. Для запуска через
+очередь с PostgreSQL, RabbitMQ и MinIO см. [примеры](../examples/EXAMPLES.md#озвучка).
 
 ## Воркер ответственный за перевод
 ```bash

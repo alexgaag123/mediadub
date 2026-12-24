@@ -157,13 +157,15 @@ def test_failed_upload_rolls_back_segments(job, diar_model, storage, monkeypatch
 def test_all_workers_exchange_real_audio_and_metadata(job, diar_model, storage, monkeypatch):
     ids = diar.diarization_task.run(job)
     speech = Mock()
-    speech.transcribe.return_value = "Hello!"
+    speech.transcribe.side_effect = ["Hello!", "Goodbye!"]
     translator = Mock()
-    translator.translate.return_value = "Привет!"
+    translator.translate.side_effect = ["Привет!", "До свидания!"]
     voice_model = Mock()
 
-    def generate(reference, text, target, duration):
-        assert text == "Привет!"
+    def generate(reference, text, target, duration, *, ref_text):
+        assert (ref_text, text) == {
+            0.5: ("Hello!", "Привет!"), 0.75: ("Goodbye!", "До свидания!")
+        }[duration]
         with wave.open(reference, "rb") as file:
             assert file.getnframes() / file.getframerate() == pytest.approx(duration)
         Path(target).write_bytes(encode_wav(np.full(round(48000 * duration), 1500, dtype=np.int16)))
@@ -174,14 +176,16 @@ def test_all_workers_exchange_real_audio_and_metadata(job, diar_model, storage, 
     monkeypatch.setattr(app, "voice_over_model", voice_model, raising=False)
     monkeypatch.setattr(app, "merger", AudioMerger(), raising=False)
 
-    for seg_id in ids:
+    for seg_id, english, russian in zip(
+        ids, ["Hello!", "Goodbye!"], ["Привет!", "До свидания!"], strict=True
+    ):
         assert asr.asr_task.run(seg_id) == seg_id
         speech.transcribe.assert_called_with(
             storage.objects["english-segment-voice", f"{seg_id}.wav"]
         )
         assert translation.translation_task.run(seg_id) == seg_id
-        translator.translate.assert_called_with("Hello!")
-        assert storage.objects["russian-text", f"{seg_id}.txt"].decode() == "Привет!"
+        translator.translate.assert_called_with(english)
+        assert storage.objects["russian-text", f"{seg_id}.txt"].decode() == russian
         assert voice.voice_over_task.run(seg_id) == seg_id
 
     assert merge.merge_task.run(ids) == job
@@ -229,6 +233,21 @@ def test_worker_failure_is_recorded(stage, job, diar_model, storage, monkeypatch
     task, argument = tasks[stage]
     with pytest.raises(RuntimeError, match="model failed"):
         task.run(argument)
+    assert_failed(job)
+
+
+def test_voice_over_requires_nonempty_reference_transcript(job, diar_model, storage, monkeypatch):
+    segment_id, *_ = diar.diarization_task.run(job)
+    key = f"{segment_id}.txt"
+    storage.objects["english-text", key] = b"  "
+    storage.objects["russian-text", key] = "Привет!".encode()
+    model = Mock()
+    monkeypatch.setattr(app, "voice_over_model", model, raising=False)
+
+    with pytest.raises(ValueError, match="English transcript"):
+        voice.voice_over_task.run(segment_id)
+    model.voice_over.assert_not_called()
+    assert ("russian-segment-voice", f"{segment_id}.wav") not in storage.objects
     assert_failed(job)
 
 

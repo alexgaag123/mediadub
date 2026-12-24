@@ -1057,6 +1057,7 @@ dev = [
     { name = "pydub" },
     { name = "pytest" },
     { name = "ruff" },
+    { name = "soundfile" },
 ]
 diarization = [
     { name = "accelerate" },
@@ -1086,6 +1087,8 @@ translation = [
     { name = "transformers" },
 ]
 voice-over = [
+    { name = "huggingface-hub" },
+    { name = "numpy" },
     { name = "omnivoice" },
     { name = "soundfile" },
     { name = "torch" },
@@ -1120,6 +1123,7 @@ dev = [
     { name = "pydub", specifier = ">=0.25.1" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.8" },
+    { name = "soundfile", specifier = ">=0.14.0" },
 ]
 diarization = [
     { name = "accelerate", specifier = ">=1.0" },
@@ -1149,6 +1153,8 @@ translation = [
     { name = "transformers", specifier = ">=4.40.0" },
 ]
 voice-over = [
+    { name = "huggingface-hub", specifier = ">=0.23.0" },
+    { name = "numpy", specifier = ">=2.0" },
     { name = "omnivoice", specifier = ">=0.2.1" },
     { name = "soundfile", specifier = ">=0.14.0" },
     { name = "torch", specifier = ">=2.0.0" },
