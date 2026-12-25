@@ -10,7 +10,7 @@ from unittest.mock import Mock
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
-import dub_line
+import experiments.dub_line as dub_line
 
 
 def test_default_model_is_omnivoice():

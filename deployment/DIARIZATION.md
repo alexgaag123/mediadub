@@ -61,7 +61,7 @@ video=$(find "$HOME/Friends S01 (1994-1995) BDRip-AVC" -type f -iname '*S01E01*.
 ffprobe -v error -select_streams a -show_entries stream=index:stream_tags=language,title -of json "$video"
 
 MODELS="$HOME/models/MediaDub-service-diarization-models"
-uv run --frozen --no-dev --group diarization python scripts/run_diarization.py "$video" \
+uv run --frozen --no-dev --group diarization python examples/run_diarization.py "$video" \
   --audio-stream 2 --device cuda --seconds 180 \
   --model-dir "$MODELS/nemotron" --embedding-dir "$MODELS/redimnet2" \
   --out out/friends_e01_diarization_test
