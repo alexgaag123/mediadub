@@ -198,7 +198,9 @@ def translate(text, device):
     inputs = tok(text, return_tensors="pt").to(device)
     with torch.inference_mode():
         ids = mt.generate(**inputs, max_new_tokens=160)
-    return tok.decode(ids[0], skip_special_tokens=True).strip()
+    decoded = tok.decode(ids[0], skip_special_tokens=True)
+    assert isinstance(decoded, str)
+    return decoded.strip()
 
 
 def clean_reference(src, dst, device):
@@ -223,7 +225,7 @@ def clean_reference(src, dst, device):
         wav * 0.9 / max(float(wav.abs().max()), 1e-8), rate, 50
     )
     padded = torch.nn.functional.pad(wav.flatten(), (160, 24160))
-    inputs = tool(padded, sampling_rate=rate, return_tensors="pt")
+    inputs = tool(padded.detach().cpu().numpy(), sampling_rate=rate, return_tensors="pt")
     with torch.inference_mode():
         features = fe(inputs["input_features"].to(device))["last_hidden_state"]
         restored = (
@@ -234,32 +236,35 @@ def clean_reference(src, dst, device):
     sf.write(dst, restored, 48000)
 
 
-def voice_scores(source, dubbed, device, with_wavlm, work):
+def voice_scores(source, dubbed, device, with_wavlm, work, *, with_ecapa=True):
     import soundfile as sf
     import torch
 
-    scores, errors = {"ecapa": None, "wavlm": None}, {}
+    scores: dict[str, float | None] = {"ecapa": None, "wavlm": None}
+    errors: dict[str, str] = {}
     audio = [sf.read(p, dtype="float32")[0] for p in (source, dubbed)]
-    try:
-        from speechbrain.inference.speaker import EncoderClassifier
-        from speechbrain.utils.fetching import LocalStrategy
+    if with_ecapa:
+        try:
+            from speechbrain.inference.speaker import EncoderClassifier
+            from speechbrain.utils.fetching import LocalStrategy
 
-        encoder = EncoderClassifier.from_hparams(
-            source="speechbrain/spkrec-ecapa-voxceleb",
-            savedir=str(work / "ecapa"),
-            local_strategy=LocalStrategy.COPY,
-            run_opts={"device": device},
-        )
-        with torch.inference_mode():
-            vec = [
-                encoder.encode_batch(torch.from_numpy(x)[None].to(device)).flatten() for x in audio
-            ]
-            scores["ecapa"] = torch.nn.functional.cosine_similarity(*vec, dim=0).item()
-        del encoder, vec
-    except Exception as error:
-        errors["ecapa"] = str(error)
-    if device == "cuda":
-        torch.cuda.empty_cache()
+            encoder = EncoderClassifier.from_hparams(
+                source="speechbrain/spkrec-ecapa-voxceleb",
+                savedir=str(work / "ecapa"),
+                local_strategy=LocalStrategy.COPY,
+                run_opts={"device": device},
+            )
+            with torch.inference_mode():
+                vec = [
+                    encoder.encode_batch(torch.from_numpy(x)[None].to(device)).flatten()
+                    for x in audio
+                ]
+                scores["ecapa"] = torch.nn.functional.cosine_similarity(vec[0], vec[1], dim=0).item()
+            del encoder, vec
+        except Exception as error:
+            errors["ecapa"] = str(error)
+        if device == "cuda":
+            torch.cuda.empty_cache()
     if with_wavlm:
         try:
             revision = "f48fe23232346069dd6f089a424e15858c920edd"
@@ -513,8 +518,78 @@ def run(args):
     return metadata
 
 
+def score_existing_audio(argv: list[str]) -> int:
+    """Evaluate an already synthesized utterance without generating new audio."""
+    parser = argparse.ArgumentParser(
+        prog="dub_line.py score", description=score_existing_audio.__doc__
+    )
+    parser.add_argument("reference", type=Path, help="Оригинальная английская реплика")
+    parser.add_argument("dubbed", type=Path, help="Готовая русская озвучка")
+    parser.add_argument("--text-file", type=Path, help="Файл UTF-8 с ожидаемым русским текстом")
+    parser.add_argument("--metrics", nargs="+", choices=["wer", "wavlm"], default=["wer", "wavlm"])
+    parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
+    args = parser.parse_args(argv)
+    expected = None
+    if "wer" in args.metrics:
+        if args.text_file is None:
+            parser.error("--text-file требуется для WER")
+        expected = args.text_file.read_text(encoding="utf-8").strip()
+        if not normalize(expected):
+            parser.error("В --text-file должен быть непустой текст перевода")
+
+    import torch
+
+    device = choose_device(args.device, torch)
+    metrics: dict[str, float | None] = {}
+    errors: dict[str, str] = {}
+    transcript = None
+    with tempfile.TemporaryDirectory(prefix="dub-score-") as folder:
+        work = Path(folder)
+        dubbed = work / "dubbed.wav"
+        decode_utterance(args.dubbed, dubbed)
+        if expected is not None:
+            try:
+                (transcript,) = asr_transcripts([(dubbed, "ru")], device)
+                metrics.update(error_rates(expected, transcript))
+            except (ImportError, OSError, RuntimeError, ValueError) as error:
+                metrics.update(wer=None, cer=None)
+                errors["wer"] = str(error)
+        if "wavlm" in args.metrics:
+            reference = work / "reference.wav"
+            try:
+                decode_utterance(args.reference, reference)
+                scores, issues = voice_scores(
+                    reference, dubbed, device, True, work, with_ecapa=False
+                )
+                score = scores["wavlm"]
+                if score is None or not math.isfinite(score):
+                    raise ValueError(issues.get("wavlm", "WavLM не вернул конечную оценку."))
+                metrics["wavlm"] = score
+            except (
+                ImportError,
+                OSError,
+                RuntimeError,
+                ValueError,
+                subprocess.SubprocessError,
+            ) as error:
+                metrics["wavlm"] = None
+                errors["wavlm"] = str(error)
+
+    print(
+        json.dumps(
+            {"metrics": metrics, "transcript": transcript, "errors": errors},
+            ensure_ascii=False,
+            indent=2,
+            allow_nan=False,
+        )
+    )
+    return 2 if errors else 0
+
+
 def main():
     try:
+        if sys.argv[1:2] == ["score"]:
+            return score_existing_audio(sys.argv[2:])
         if len(sys.argv) == 4 and sys.argv[1] == "--tts-worker":
             job = json.loads(Path(sys.argv[2]).read_text())
             metadata = synthesize(job)
@@ -522,7 +597,10 @@ def main():
         else:
             run(parser().parse_args())
     except ImportError as error:
-        print(f"Не хватает зависимости: {error}. См. установку в README_RU.md.", file=sys.stderr)
+        print(
+            f"Не хватает зависимости: {error}. См. установку в notebooks/README.md.",
+            file=sys.stderr,
+        )
         return 2
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
         print(f"Ошибка: {error}", file=sys.stderr)

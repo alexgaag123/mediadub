@@ -1,13 +1,16 @@
+import json
 import shutil
+import subprocess
 import sys
 import wave
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
-import dub_line
+import experiments.dub_line as dub_line
 
 
 def test_default_model_is_omnivoice():
@@ -33,17 +36,15 @@ def test_auto_uses_complete_omnivoice_mode_and_ignores_other_models():
 
 
 def test_auto_maximizes_similarity_and_never_uses_incomplete_scores():
-    report = {
-        "sample": {"count": 128},
-        "rows": [
-            row("omni", wavlm=0.31),
-            row("omni", sidon=True, wavlm=0.56),
-            dict(row("omni", wavlm=0.91), n_wavlm=3),
-        ],
-    }
+    rows = [
+        row("omni", wavlm=0.31),
+        row("omni", sidon=True, wavlm=0.56),
+        dict(row("omni", wavlm=0.91), n_wavlm=3),
+    ]
+    report = {"sample": {"count": 128}, "rows": rows}
     assert dub_line.select_sidon(report, "wavlm", "auto") == (True, 0.56)
     with pytest.raises(ValueError, match="полного покрытия"):
-        dub_line.select_sidon(dict(report, rows=report["rows"][2:]), "wavlm", "auto")
+        dub_line.select_sidon(dict(report, rows=rows[2:]), "wavlm", "auto")
 
 
 def test_auto_accepts_russian_benchmark_schema():
@@ -92,3 +93,50 @@ def test_ffmpeg_cuts_requested_window_and_preserves_audible_input(tmp_path):
     with wave.open(str(dst), "rb") as audio:
         assert audio.getnframes() == 24000
         assert audio.readframes(1) == b"\x00\x10"
+
+
+@pytest.mark.parametrize("failure", [None, "timeout", "nan"])
+def test_score_command_preserves_wer_when_wavlm_fails(tmp_path, monkeypatch, capsys, failure):
+    original = tmp_path / "source.wav"
+    dubbed = tmp_path / "dubbed.wav"
+    text = tmp_path / "translation.txt"
+    text.write_text("Привет мир", encoding="utf-8")
+    timeout = subprocess.TimeoutExpired("ffmpeg", 120) if failure == "timeout" else None
+    decode = Mock(side_effect=[None, timeout])
+    asr = Mock(return_value=["Привет"])
+    wavlm = float("nan") if failure == "nan" else 0.75
+    similarity = Mock(return_value=({"wavlm": wavlm}, {}))
+    monkeypatch.setattr(dub_line, "decode_utterance", decode)
+    monkeypatch.setattr(dub_line, "asr_transcripts", asr)
+    monkeypatch.setattr(dub_line, "voice_scores", similarity)
+    monkeypatch.setattr(dub_line, "run", Mock(side_effect=AssertionError("unexpected synthesis")))
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace())
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "dub_line.py",
+            "score",
+            str(original),
+            str(dubbed),
+            "--text-file",
+            str(text),
+            "--device",
+            "cpu",
+        ],
+    )
+
+    assert dub_line.main() == (2 if failure else 0)
+    report = json.loads(capsys.readouterr().out)
+    assert report["metrics"] == {
+        "wer": 0.5,
+        "cer": 4 / 10,
+        "wavlm": None if failure else 0.75,
+    }
+    assert set(report["errors"]) == ({"wavlm"} if failure else set())
+    assert asr.call_args.args[0][0][1] == "ru"
+    assert [call.args[0] for call in decode.call_args_list] == [dubbed, original]
+    if failure == "timeout":
+        similarity.assert_not_called()
+    else:
+        assert similarity.call_args.kwargs == {"with_ecapa": False}

@@ -1,0 +1,34 @@
+services:
+  worker-asr:
+    build:
+      context: ../../../
+      dockerfile: Dockerfile
+      args:
+        WORKER_GROUP: asr
+    container_name: media_dub_worker_asr
+    env_file:
+      - ../../../.env
+    environment:
+      WORKER_TYPE: asr
+      ASR_MODEL_PATH: /models/cohere
+    volumes:
+      - type: bind
+        source: ${ASR_MODEL_PATH:?Set ASR_MODEL_PATH to the local Cohere model directory}
+        target: /models/cohere
+        read_only: true
+        bind:
+          create_host_path: false
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    command: >
+      celery -A media_dub.pipeline.celery_app worker
+      -Q asr_queue
+      -P solo
+      -l info
+      -n asr@%h
+    restart: unless-stopped

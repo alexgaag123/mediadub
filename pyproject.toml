@@ -1,0 +1,109 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "media_dub"
+version = "0.1.0"
+requires-python = "==3.13.*"
+dependencies = [
+    "boto3>=1.43.123",
+    "sqlalchemy>=2.1.8",
+    "psycopg>=3.3.8",
+    "celery>=5.4.0",
+    "alembic>=1.20.1",
+]
+
+[dependency-groups]
+translation = [
+    "ctranslate2>=4.0.0",
+    "transformers>=4.40.0",
+    "huggingface_hub>=0.23.0",
+    "torch>=2.0.0"    
+]
+
+voice-over = [
+    "huggingface_hub>=0.23.0",
+    "numpy>=2.0",
+    "soundfile>=0.14.0",
+    "omnivoice>=0.2.1",
+    "torch>=2.0.0",
+    "torchaudio>=2.0.0"
+]
+
+audio-merge = [
+    "pydub>=0.25.1",
+    "audioop-lts>=0.2.2",
+]
+
+diarization = [
+    "numpy>=2.0",
+    "torch>=2.0.0",
+    "torchaudio>=2.0.0",
+    "transformers>=5.27.0",
+    "huggingface_hub>=0.23.0",
+    "accelerate>=1.0",
+    "librosa>=0.11",
+    "soundfile>=0.13",
+    "pyyaml>=6.0",
+    "onnxruntime>=1.22.0",
+    "wespeaker",
+]
+
+asr = [
+    "numpy",
+    "torch>=2.0.0",
+    "transformers[chat-template]>=5.27.0",
+]
+
+service = [
+    "fastapi>=0.162.5",
+    "pydantic>=2.14.3",
+    "pydantic-core>=2.50.4",
+    "pyjwt>=2.15.1",
+    "python-multipart>=0.0.33",
+    "uvicorn>=0.54.0",
+]
+
+dev = [
+    "httpx>=0.28.1",
+    "mypy>=2.5.0",
+    "numpy>=2.0",
+    "pydub>=0.25.1",
+    "audioop-lts>=0.2.2",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+    "soundfile>=0.14.0",
+]
+
+[tool.uv.sources]
+wespeaker = { git = "https://github.com/wenet-e2e/wespeaker.git", rev = "9fecd6cb4f47475d01761d87c826298dff4ef18c" }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/media_dub"]
+
+[tool.ruff]
+line-length = 100
+# Keep the exported Kaggle benchmarks and their captured results as published.
+extend-exclude = [
+    "experiments/*",
+    "examples/*"
+]
+
+[tool.ruff.lint]
+select = [
+    "E",
+    "W",
+    "I",
+    "UP",
+]
+
+[tool.mypy]
+python_version = "3.13"
+warn_return_any = false
+warn_unused_configs = true
+ignore_missing_imports = true
+disallow_untyped_defs = false
+check_untyped_defs = true
+files = ["src", "tests", "alembic"]

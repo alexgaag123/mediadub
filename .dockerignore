@@ -1,0 +1,12 @@
+.git
+.gitignore
+.venv
+.env
+__pycache__
+*.py[cod]
+.mypy_cache
+.ruff_cache
+.pytest_cache
+*.wav
+*.mp3
+*.mp4

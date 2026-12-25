@@ -1,0 +1,42 @@
+services:
+  worker-diarization:
+    build:
+      context: ../../../
+      dockerfile: Dockerfile
+      args:
+        WORKER_GROUP: diarization
+    container_name: media_dub_worker_diarization
+    env_file:
+      - ../../../.env
+    environment:
+      WORKER_TYPE: diarization
+      DIARIZATION_DEVICE: cuda
+      DIARIZATION_MODEL_PATH: /models/nemotron
+      REDIMNET_MODEL_PATH: /models/redimnet2
+    volumes:
+      - type: bind
+        source: ${DIARIZATION_MODEL_PATH:?Set DIARIZATION_MODEL_PATH to the Nemotron Transformers checkpoint}
+        target: /models/nemotron
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${REDIMNET_MODEL_PATH:?Set REDIMNET_MODEL_PATH to the ReDimNet2 checkpoint}
+        target: /models/redimnet2
+        read_only: true
+        bind:
+          create_host_path: false
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    command: >
+      celery -A media_dub.pipeline.celery_app worker
+      -Q diarization_queue
+      -P solo
+      -l info
+      -n diarization@%h
+    restart: unless-stopped
