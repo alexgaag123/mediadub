@@ -12,12 +12,17 @@ class VoiceOverWorkerModelOmniVoice:
         import torch
         from huggingface_hub import snapshot_download
         from omnivoice import OmniVoice
+        from transformers import PreTrainedModel
 
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         dtype = torch.float16 if self.device == "cuda" else torch.float32
         path = snapshot_download(
             repo_id=OMNIVOICE_REPO, revision=OMNIVOICE_REVISION, ignore_patterns=["*.md", "*.png"]
         )
+
+        if torch.cuda.get_device_capability() < (7, 0):
+            PreTrainedModel.set_use_kernels = lambda self, *args, **kwargs: None
+
         self.model = OmniVoice.from_pretrained(path, device_map=self.device, dtype=dtype)
 
     def voice_over(
