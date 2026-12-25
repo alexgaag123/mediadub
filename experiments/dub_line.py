@@ -198,7 +198,9 @@ def translate(text, device):
     inputs = tok(text, return_tensors="pt").to(device)
     with torch.inference_mode():
         ids = mt.generate(**inputs, max_new_tokens=160)
-    return tok.decode(ids[0], skip_special_tokens=True).strip()
+    decoded = tok.decode(ids[0], skip_special_tokens=True)
+    assert isinstance(decoded, str)
+    return decoded.strip()
 
 
 def clean_reference(src, dst, device):
@@ -223,7 +225,7 @@ def clean_reference(src, dst, device):
         wav * 0.9 / max(float(wav.abs().max()), 1e-8), rate, 50
     )
     padded = torch.nn.functional.pad(wav.flatten(), (160, 24160))
-    inputs = tool(padded, sampling_rate=rate, return_tensors="pt")
+    inputs = tool(padded.detach().cpu().numpy(), sampling_rate=rate, return_tensors="pt")
     with torch.inference_mode():
         features = fe(inputs["input_features"].to(device))["last_hidden_state"]
         restored = (
@@ -257,7 +259,7 @@ def voice_scores(source, dubbed, device, with_wavlm, work, *, with_ecapa=True):
                     encoder.encode_batch(torch.from_numpy(x)[None].to(device)).flatten()
                     for x in audio
                 ]
-                scores["ecapa"] = torch.nn.functional.cosine_similarity(*vec, dim=0).item()
+                scores["ecapa"] = torch.nn.functional.cosine_similarity(vec[0], vec[1], dim=0).item()
             del encoder, vec
         except Exception as error:
             errors["ecapa"] = str(error)

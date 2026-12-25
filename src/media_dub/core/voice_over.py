@@ -21,7 +21,7 @@ class VoiceOverWorkerModelOmniVoice:
         )
 
         if torch.cuda.get_device_capability() < (7, 0):
-            PreTrainedModel.set_use_kernels = lambda self, *args, **kwargs: None
+            setattr(PreTrainedModel, "set_use_kernels", lambda self, *args, **kwargs: None)
 
         self.model = OmniVoice.from_pretrained(path, device_map=self.device, dtype=dtype)
 

@@ -34,6 +34,7 @@ class TranslationWorkerModelNLLB200:
         hyp = result.hypotheses[0]
         target_tokens = hyp[1:] if (len(hyp) > 0 and hyp[0] == "rus_Cyrl") else hyp
 
-        result = self.tokenizer.decode(self.tokenizer.convert_tokens_to_ids(target_tokens)).strip()
-
+        decoded = self.tokenizer.decode(self.tokenizer.convert_tokens_to_ids(target_tokens))
+        assert isinstance(decoded, str)
+        result = decoded.strip()
         return result
